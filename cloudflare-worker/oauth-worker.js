@@ -9,11 +9,11 @@
  * Biến môi trường (Text Variables):
  * - ALLOWED_ORIGINS: Danh sách origin được phép gọi (cách nhau bằng dấu phẩy),
  *   ví dụ: "https://dpnk186.github.io,http://localhost:5173"
- * - GEMINI_MODEL: (Tùy chọn) Mặc định "gemini-2.5-flash-lite"
+ * - GEMINI_MODEL: (Tùy chọn) Mặc định "gemini-3.5-flash-lite"
  */
 
 const GOOGLE_TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
-const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash-lite';
+const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const MAX_BASE64_LENGTH = 450000; // ~330KB ảnh nhị phân
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 

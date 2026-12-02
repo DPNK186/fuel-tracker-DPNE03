@@ -121,6 +121,6 @@ Nếu thấy:
 ```json
 {"ok":true,"configured":true,"geminiConfigured":true}
 ```
-là tính năng **Quét ODO bằng Gemini AI** đã sẵn sàng hoạt động! *(Mặc định Worker dùng model `gemini-2.5-flash-lite`; nếu muốn đổi model sau này chỉ cần thêm Text Variable `GEMINI_MODEL`, ví dụ `gemini-2.5-flash`)*.
+là tính năng **Quét ODO bằng Gemini AI** đã sẵn sàng hoạt động! *(Mặc định Worker dùng model `gemini-3.5-flash-lite`; nếu muốn đổi model sau này chỉ cần thêm Text Variable `GEMINI_MODEL`)*.
 
 
