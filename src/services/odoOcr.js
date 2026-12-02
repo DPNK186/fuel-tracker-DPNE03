@@ -2,7 +2,7 @@
 // 1. Gemini Vision AI qua Cloudflare Worker Proxy (độ chính xác cao, giấu API Key phía Worker)
 // 2. Fallback hoàn toàn offline trên trình duyệt (Canvas + Tesseract.js)
 
-const OAUTH_WORKER_URL = (import.meta.env.VITE_OAUTH_WORKER_URL || '').trim().replace(/\/+$/, '');
+const OAUTH_WORKER_URL = (import.meta.env.VITE_OAUTH_WORKER_URL || 'https://fuel-tracker-dpne03.dpn-e103a.workers.dev').trim().replace(/\/+$/, '');
 
 let workerPromise = null;
 let progressCallback = null;

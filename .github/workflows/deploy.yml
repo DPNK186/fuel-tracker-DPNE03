@@ -16,6 +16,8 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install and Build 🔧
+        env:
+          VITE_OAUTH_WORKER_URL: https://fuel-tracker-dpne03.dpn-e103a.workers.dev
         run: |
           npm ci
           npm run build
