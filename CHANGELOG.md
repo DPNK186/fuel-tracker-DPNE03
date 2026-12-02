@@ -2,6 +2,17 @@
 
 Tất cả các thay đổi quan trọng của dự án sẽ được ghi nhận tại đây.
 
+## 🚀 [1.3.5] - 2026-12-02
+
+### Added (Tính năng mới & Bảo mật AI)
+
+- **Nâng cấp Quét ODO sang chế độ Hybrid (Gemini Vision AI + Offline Fallback):**
+  - Bổ sung endpoint `POST /ocr-odo` trên Cloudflare Worker (`cloudflare-worker/oauth-worker.js`) làm AI Proxy giấu hoàn toàn `GEMINI_API_KEY` trong Worker Secrets (không lộ key trên frontend hay Git).
+  - Tích hợp nhiều lớp bảo vệ chống lạm dụng trên Worker: khóa chặt `Origin` theo `ALLOWED_ORIGINS` (`403`), giới hạn dung lượng ảnh (≤ 300KB), hardcode prompt chỉ đọc chỉ số ODO tổng và ép trả JSON (`maxOutputTokens: 40`).
+  - Frontend cắt sẵn đúng vùng khung số ODO và nén JPEG nhẹ (~20–60KB) trước khi gửi, đọc chính xác cả đồng hồ LCD 7-đoạn và đồng hồ cơ bị nghiêng/chói sáng.
+  - Thêm nút chuyển nhanh giữa **AI Gemini (Chuẩn)** và **Offline trên máy (`tesseract.js`)** trong `OdoScannerModal.jsx`, kèm cơ chế tự động fallback sang Offline khi mất mạng hoặc hết hạn mức miễn phí (`429`).
+  - Cập nhật hướng dẫn lấy `GEMINI_API_KEY` miễn phí và cấu hình Secret trên Cloudflare trong `docs/google-drive-publish-and-worker.md`.
+
 ## 🚀 [1.3.4] - 2026-11-24
 
 ### Added (Tính năng mới & Cải tiến)

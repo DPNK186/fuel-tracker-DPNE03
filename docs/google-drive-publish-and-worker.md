@@ -93,3 +93,34 @@ Google OAuth yêu cầu `Client Secret` để đổi lấy `refresh_token`. Vì 
 2. Trong bảng **Client secrets**, tìm dòng có hậu tố `****PS--` (tạo lúc `Nov 24, 2026, 8:02:59 PM GMT+7`) → bấm **Disable** (hoặc biểu tượng thùng rác **Delete**).
 3. Nếu muốn ngưng hẳn Worker, vào **Cloudflare Dashboard → Workers & Pages → `fuel-tracker-dpne03` → Settings** để xóa Secret `GOOGLE_CLIENT_SECRET` hoặc xóa Worker.
 
+---
+
+## Phần 4: Kích hoạt Gemini Vision AI miễn phí để Quét ODO (qua Cloudflare Worker)
+
+Ứng dụng hỗ trợ chế độ **Hybrid ODO OCR**: khi có mạng sẽ cắt đúng vùng số ODO (JPEG ~20–60KB) gửi qua chính Cloudflare Worker hiện có để **Gemini Vision AI** đọc chính xác cả đồng hồ LCD 7-đoạn và đồng hồ cơ bị nghiêng/chói sáng; khi mất mạng hoặc hết hạn mức miễn phí (429) sẽ tự động chuyển về OCR Offline (`tesseract.js`).
+
+### Bước 1: Lấy `GEMINI_API_KEY` miễn phí (không cần thẻ tín dụng)
+1. Truy cập [Google AI Studio — API Keys](https://aistudio.google.com/apikey) và đăng nhập bằng tài khoản Google của bạn.
+2. Bấm **Create API key** → chọn project (hoặc tạo mới) → copy chuỗi key vừa tạo (bắt đầu bằng `AIza...`).
+   *(Gói miễn phí không yêu cầu gắn thẻ thanh toán; nếu vượt hạn mức chỉ trả về lỗi `429`, không phát sinh chi phí).*
+
+### Bước 2: Lưu `GEMINI_API_KEY` vào Cloudflare Worker Secrets (không lưu vào Git / `.env`)
+1. Mở [Cloudflare Dashboard](https://dash.cloudflare.com/) → **Workers & Pages → `fuel-tracker-dpne03`**.
+2. Vào tab **Settings → Variables and Secrets** *(lưu ý: chọn mục Runtime Variables and Secrets, KHÔNG thêm vào mục Build)*.
+3. Bấm **+ Add**:
+   - **Type:** `Secret`
+   - **Variable name:** `GEMINI_API_KEY`
+   - **Value:** *(dán API key vừa lấy từ Google AI Studio)*
+4. Bấm **Deploy** để lưu lại.
+
+### Bước 3: Kiểm tra kích hoạt thành công
+Mở link kiểm tra trên trình duyệt:
+`https://fuel-tracker-dpne03.dpn-e103a.workers.dev/health`
+
+Nếu thấy:
+```json
+{"ok":true,"configured":true,"geminiConfigured":true}
+```
+là tính năng **Quét ODO bằng Gemini AI** đã sẵn sàng hoạt động! *(Mặc định Worker dùng model `gemini-2.5-flash-lite`; nếu muốn đổi model sau này chỉ cần thêm Text Variable `GEMINI_MODEL`, ví dụ `gemini-2.5-flash`)*.
+
+

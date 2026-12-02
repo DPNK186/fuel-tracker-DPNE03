@@ -1,22 +1,48 @@
 /**
- * Cloudflare Worker: OAuth Token Exchange & Refresh Proxy cho AI Fuel Tracker
+ * Cloudflare Worker: OAuth Token Exchange/Refresh & Gemini Vision ODO OCR Proxy cho AI Fuel Tracker
  *
- * Biến môi trường (Secrets) cần cấu hình trên Cloudflare Dashboard:
+ * Biến môi trường (Runtime Secrets) cần cấu hình trên Cloudflare Dashboard (Settings -> Variables and Secrets):
  * - GOOGLE_CLIENT_ID: OAuth 2.0 Client ID của ứng dụng web
  * - GOOGLE_CLIENT_SECRET: OAuth 2.0 Client Secret (giữ kín trên Worker, không đưa vào frontend)
+ * - GEMINI_API_KEY: (Tùy chọn) API Key miễn phí từ Google AI Studio để bật quét ODO bằng Gemini Vision AI
+ *
+ * Biến môi trường (Text Variables):
  * - ALLOWED_ORIGINS: Danh sách origin được phép gọi (cách nhau bằng dấu phẩy),
- *   ví dụ: "https://<username>.github.io,http://localhost:5173"
+ *   ví dụ: "https://dpnk186.github.io,http://localhost:5173"
+ * - GEMINI_MODEL: (Tùy chọn) Mặc định "gemini-2.5-flash-lite"
  */
 
 const GOOGLE_TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
+const DEFAULT_GEMINI_MODEL = 'gemini-2.5-flash-lite';
+const MAX_BASE64_LENGTH = 450000; // ~330KB ảnh nhị phân
+const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
-function buildCorsHeaders(request, env) {
-  const origin = request.headers.get('Origin') || '';
-  const allowedList = (env.ALLOWED_ORIGINS || 'http://localhost:5173,http://localhost:4173')
+// Prompt được cố định phía server để chỉ đọc số ODO, chống bị lạm dụng làm proxy chat AI
+const ODO_SYSTEM_PROMPT = [
+  'You are an odometer reading extractor for motorcycles and cars.',
+  'Read ONLY the total odometer (ODO) integer kilometer value shown in the cropped image.',
+  'Ignore trip meters (TRIP A/B), speed (km/h), clock time, gear indicators, and decimal tenths digit (often in a different color box on analog odometers).',
+  'Return ONLY a valid JSON object matching this exact schema: {"odo": "<digits_only_or_empty_string>", "confidence": <integer_0_to_100>}.',
+  'If no odometer number is readable, return {"odo": "", "confidence": 0}.'
+].join(' ');
+
+function getAllowedOrigins(env) {
+  return (env.ALLOWED_ORIGINS || 'http://localhost:5173,http://localhost:4173')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
+}
 
+function isOriginAllowed(request, env) {
+  const origin = request.headers.get('Origin') || '';
+  if (!origin) return false;
+  const allowedList = getAllowedOrigins(env);
+  return allowedList.includes(origin);
+}
+
+function buildCorsHeaders(request, env) {
+  const origin = request.headers.get('Origin') || '';
+  const allowedList = getAllowedOrigins(env);
   const isAllowed = allowedList.includes('*') || allowedList.includes(origin);
 
   return {
@@ -53,7 +79,8 @@ export default {
       return jsonResponse(
         {
           ok: true,
-          configured: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)
+          configured: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+          geminiConfigured: Boolean(env.GEMINI_API_KEY)
         },
         200,
         corsHeaders
@@ -64,6 +91,147 @@ export default {
       return jsonResponse({ error: 'Method not allowed' }, 405, corsHeaders);
     }
 
+    let payload;
+    try {
+      payload = await request.json();
+    } catch {
+      return jsonResponse({ error: 'Invalid JSON body' }, 400, corsHeaders);
+    }
+
+    // 1. Nhận diện chỉ số ODO bằng Gemini Vision AI (giấu GEMINI_API_KEY trên Worker)
+    if (url.pathname === '/ocr-odo') {
+      // Khóa chặt Origin để tránh bị trang web/script lạ lợi dụng gọi chùa
+      if (!isOriginAllowed(request, env)) {
+        return jsonResponse(
+          { error: 'Origin không được phép truy cập endpoint này', code: 'forbidden_origin' },
+          403,
+          corsHeaders
+        );
+      }
+
+      if (!env.GEMINI_API_KEY) {
+        return jsonResponse(
+          { error: 'Worker chưa cấu hình GEMINI_API_KEY', code: 'ai_not_configured' },
+          503,
+          corsHeaders
+        );
+      }
+
+      const { imageBase64, mimeType = 'image/jpeg' } = payload || {};
+      if (typeof imageBase64 !== 'string' || !imageBase64.trim()) {
+        return jsonResponse({ error: 'Thiếu dữ liệu ảnh imageBase64', code: 'invalid_image' }, 400, corsHeaders);
+      }
+
+      if (!ALLOWED_MIME_TYPES.has(mimeType)) {
+        return jsonResponse({ error: 'Định dạng ảnh không được hỗ trợ', code: 'invalid_mime' }, 400, corsHeaders);
+      }
+
+      const cleanBase64 = imageBase64.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, '').trim();
+      if (cleanBase64.length > MAX_BASE64_LENGTH) {
+        return jsonResponse(
+          { error: 'Ảnh vượt quá kích thước cho phép (tối đa ~300KB sau khi cắt)', code: 'payload_too_large' },
+          413,
+          corsHeaders
+        );
+      }
+
+      const model = (env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL).trim();
+      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+
+      const geminiBody = {
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { text: ODO_SYSTEM_PROMPT },
+              {
+                inlineData: {
+                  mimeType,
+                  data: cleanBase64
+                }
+              }
+            ]
+          }
+        ],
+        generationConfig: {
+          temperature: 0,
+          maxOutputTokens: 40,
+          responseMimeType: 'application/json'
+        }
+      };
+
+      let geminiRes;
+      try {
+        geminiRes = await fetch(geminiUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': env.GEMINI_API_KEY
+          },
+          body: JSON.stringify(geminiBody)
+        });
+      } catch {
+        return jsonResponse(
+          { error: 'Không thể kết nối tới Gemini API', code: 'upstream_network_error' },
+          502,
+          corsHeaders
+        );
+      }
+
+      const geminiData = await geminiRes.json().catch(() => ({}));
+
+      if (geminiRes.status === 429) {
+        return jsonResponse(
+          { error: 'Đã đạt giới hạn miễn phí tạm thời của Gemini AI', code: 'quota_exceeded' },
+          429,
+          corsHeaders
+        );
+      }
+
+      if (!geminiRes.ok) {
+        return jsonResponse(
+          {
+            error: geminiData?.error?.message || 'Gemini API trả về lỗi',
+            code: 'gemini_error'
+          },
+          geminiRes.status,
+          corsHeaders
+        );
+      }
+
+      const rawText = geminiData?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      let parsed = null;
+      try {
+        parsed = JSON.parse(rawText);
+      } catch {
+        const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+        if (jsonMatch) {
+          try {
+            parsed = JSON.parse(jsonMatch[0]);
+          } catch {
+            parsed = null;
+          }
+        }
+      }
+
+      const rawOdo = parsed?.odo !== undefined && parsed?.odo !== null ? String(parsed.odo) : rawText;
+      const digitsOnly = rawOdo.replace(/[^0-9]/g, '').replace(/^0+(?=\d)/, '').slice(0, 7);
+      const rawConf = Number(parsed?.confidence);
+      const confidence = Number.isFinite(rawConf)
+        ? Math.max(0, Math.min(100, Math.round(rawConf)))
+        : digitsOnly ? 90 : 0;
+
+      return jsonResponse(
+        {
+          odo: digitsOnly,
+          confidence,
+          model
+        },
+        200,
+        corsHeaders
+      );
+    }
+
     if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
       return jsonResponse(
         { error: 'Worker chưa cấu hình GOOGLE_CLIENT_ID hoặc GOOGLE_CLIENT_SECRET' },
@@ -72,14 +240,7 @@ export default {
       );
     }
 
-    let payload;
-    try {
-      payload = await request.json();
-    } catch {
-      return jsonResponse({ error: 'Invalid JSON body' }, 400, corsHeaders);
-    }
-
-    // 1. Đổi Authorization Code lấy access_token + refresh_token
+    // 2. Đổi Authorization Code lấy access_token + refresh_token
     if (url.pathname === '/exchange') {
       const { code, redirect_uri } = payload || {};
       if (!code) {
@@ -122,7 +283,7 @@ export default {
       );
     }
 
-    // 2. Dùng refresh_token để lấy access_token mới hoàn toàn ngầm
+    // 3. Dùng refresh_token để lấy access_token mới hoàn toàn ngầm
     if (url.pathname === '/refresh') {
       const { refresh_token } = payload || {};
       if (!refresh_token) {

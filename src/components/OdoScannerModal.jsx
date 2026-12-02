@@ -1,6 +1,12 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Camera, Image as ImageIcon, X, RotateCw, ScanLine, RefreshCw, Check, Contrast, Sparkles } from 'lucide-react';
-import { preprocessOdoCanvas, recognizeOdoFromCanvas } from '../services/odoOcr';
+import { Camera, Image as ImageIcon, X, RotateCw, ScanLine, RefreshCw, Check, Contrast, Sparkles, WifiOff } from 'lucide-react';
+import {
+  isAiOdoAvailable,
+  prepareOdoImageForAI,
+  recognizeOdoWithAI,
+  preprocessOdoCanvas,
+  recognizeOdoFromCanvas
+} from '../services/odoOcr';
 
 const DEFAULT_CROP = {
   x: 0.12,
@@ -10,6 +16,9 @@ const DEFAULT_CROP = {
 };
 
 export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColor = 'brand' }) {
+  const aiSupported = isAiOdoAvailable();
+
+  const [scanMode, setScanMode] = useState(() => (aiSupported && navigator.onLine ? 'ai' : 'offline'));
   const [imageSrc, setImageSrc] = useState(null);
   const [cropBox, setCropBox] = useState(DEFAULT_CROP);
   const [rotation, setRotation] = useState(0);
@@ -23,6 +32,8 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
   const [ocrResult, setOcrResult] = useState('');
   const [candidates, setCandidates] = useState([]);
   const [confidence, setConfidence] = useState(null);
+  const [engineUsed, setEngineUsed] = useState(null); // 'gemini' | 'offline' | null
+  const [fallbackNotice, setFallbackNotice] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
   const imgRef = useRef(null);
@@ -41,8 +52,11 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
     setOcrResult('');
     setCandidates([]);
     setConfidence(null);
+    setEngineUsed(null);
+    setFallbackNotice('');
     setErrorMsg('');
-  }, []);
+    setScanMode(aiSupported && navigator.onLine ? 'ai' : 'offline');
+  }, [aiSupported]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -50,48 +64,95 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
     }
   }, [isOpen, resetState]);
 
-  const runOcr = useCallback(async (imgElement, currentCrop, currentRotation, currentInvert, currentHighContrast) => {
+  const runOfflineOcr = useCallback(async (imgElement, currentCrop, currentRotation, currentInvert, currentHighContrast) => {
+    setScanStatus('Đang xử lý ảnh offline...');
+    setScanProgress(15);
+
+    const { canvas, dataUrl } = preprocessOdoCanvas(imgElement, currentCrop, {
+      rotation: currentRotation,
+      invert: currentInvert,
+      highContrast: currentHighContrast
+    });
+    setProcessedPreview(dataUrl);
+
+    const result = await recognizeOdoFromCanvas(canvas, (m) => {
+      if (m.status === 'loading tesseract core' || m.status === 'loading language traineddata') {
+        setScanStatus('Đang tải bộ nhận diện offline (chỉ tải 1 lần)...');
+        setScanProgress(Math.max(20, Math.round((m.progress || 0) * 60)));
+      } else if (m.status === 'recognizing text') {
+        setScanStatus('Đang đọc chỉ số ODO (Offline)...');
+        setScanProgress(60 + Math.round((m.progress || 0) * 40));
+      }
+    });
+
+    setOcrResult(result.value);
+    setCandidates(result.candidates);
+    setConfidence(result.confidence);
+    setEngineUsed('offline');
+
+    if (!result.value) {
+      setErrorMsg('Chưa đọc được số rõ ràng. Hãy căn lại khung cắt vào sát hàng số ODO hoặc bật/tắt chế độ LCD nền tối rồi thử lại.');
+    }
+  }, []);
+
+  const runOcr = useCallback(async (imgElement, currentCrop, currentRotation, currentInvert, currentHighContrast, modeOverride) => {
     if (!imgElement || !imgElement.naturalWidth) return;
 
+    const activeMode = modeOverride || scanMode;
     setIsScanning(true);
     setErrorMsg('');
-    setScanStatus('Đang xử lý ảnh...');
-    setScanProgress(10);
+    setFallbackNotice('');
 
     try {
-      const { canvas, dataUrl } = preprocessOdoCanvas(imgElement, currentCrop, {
-        rotation: currentRotation,
-        invert: currentInvert,
-        highContrast: currentHighContrast
-      });
-      setProcessedPreview(dataUrl);
+      if (activeMode === 'ai' && aiSupported && navigator.onLine) {
+        setScanStatus('Đang cắt vùng ODO & gửi Gemini AI...');
+        setScanProgress(35);
 
-      const result = await recognizeOdoFromCanvas(canvas, (m) => {
-        if (m.status === 'loading tesseract core' || m.status === 'loading language traineddata') {
-          setScanStatus('Đang tải bộ nhận diện offline (chỉ tải 1 lần)...');
-          setScanProgress(Math.max(15, Math.round((m.progress || 0) * 60)));
-        } else if (m.status === 'recognizing text') {
-          setScanStatus('Đang đọc chỉ số ODO...');
-          setScanProgress(60 + Math.round((m.progress || 0) * 40));
+        const { dataUrl, base64, mimeType } = prepareOdoImageForAI(imgElement, currentCrop, {
+          rotation: currentRotation
+        });
+        setProcessedPreview(dataUrl);
+
+        try {
+          setScanProgress(70);
+          const aiResult = await recognizeOdoWithAI(base64, mimeType);
+          setOcrResult(aiResult.value);
+          setCandidates(aiResult.candidates);
+          setConfidence(aiResult.confidence);
+          setEngineUsed('gemini');
+
+          if (!aiResult.value) {
+            setErrorMsg('Gemini AI chưa thấy số ODO rõ trong khung cắt. Hãy căn lại khung vào sát hàng số ODO rồi bấm Quét lại.');
+          }
+          return;
+        } catch (aiErr) {
+          console.warn('Gemini AI OCR unavailable, falling back to offline OCR:', aiErr);
+          const reason =
+            aiErr.code === 'quota_exceeded'
+              ? 'Gemini AI tạm hết hạn mức miễn phí'
+              : aiErr.code === 'ai_not_configured'
+                ? 'Worker chưa cấu hình GEMINI_API_KEY'
+                : 'Không kết nối được Gemini AI';
+          setFallbackNotice(`${reason} — đã tự động chuyển sang OCR Offline trên máy.`);
+          await runOfflineOcr(imgElement, currentCrop, currentRotation, currentInvert, currentHighContrast);
+          return;
         }
-      });
-
-      setOcrResult(result.value);
-      setCandidates(result.candidates);
-      setConfidence(result.confidence);
-
-      if (!result.value) {
-        setErrorMsg('Chưa đọc được số rõ ràng. Hãy căn lại khung cắt vào sát hàng số ODO hoặc bật/tắt chế độ LCD nền tối rồi thử lại.');
       }
+
+      if (activeMode === 'ai' && !navigator.onLine) {
+        setFallbackNotice('Đang ngoại tuyến — tự động dùng OCR Offline trên máy.');
+      }
+
+      await runOfflineOcr(imgElement, currentCrop, currentRotation, currentInvert, currentHighContrast);
     } catch (err) {
       console.error('ODO OCR Error:', err);
-      setErrorMsg('Lỗi nhận diện offline: ' + (err.message || 'Không thể chạy OCR'));
+      setErrorMsg('Lỗi nhận diện: ' + (err.message || 'Không thể chạy OCR'));
     } finally {
       setIsScanning(false);
       setScanStatus('');
       setScanProgress(0);
     }
-  }, []);
+  }, [scanMode, aiSupported, runOfflineOcr]);
 
   const handleFileSelect = (e) => {
     const file = e.target.files?.[0];
@@ -105,6 +166,8 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
       setOcrResult('');
       setCandidates([]);
       setConfidence(null);
+      setEngineUsed(null);
+      setFallbackNotice('');
       setErrorMsg('');
     };
     reader.readAsDataURL(file);
@@ -113,13 +176,20 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
 
   const handleImageLoaded = () => {
     if (imgRef.current) {
-      runOcr(imgRef.current, cropBox, rotation, invertLcd, highContrast);
+      runOcr(imgRef.current, cropBox, rotation, invertLcd, highContrast, scanMode);
+    }
+  };
+
+  const handleModeSwitch = (nextMode) => {
+    setScanMode(nextMode);
+    if (imgRef.current) {
+      runOcr(imgRef.current, cropBox, rotation, invertLcd, highContrast, nextMode);
     }
   };
 
   const handleRescan = () => {
     if (imgRef.current) {
-      runOcr(imgRef.current, cropBox, rotation, invertLcd, highContrast);
+      runOcr(imgRef.current, cropBox, rotation, invertLcd, highContrast, scanMode);
     }
   };
 
@@ -127,7 +197,7 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
     const nextRot = (rotation + 90) % 360;
     setRotation(nextRot);
     if (imgRef.current) {
-      runOcr(imgRef.current, cropBox, nextRot, invertLcd, highContrast);
+      runOcr(imgRef.current, cropBox, nextRot, invertLcd, highContrast, scanMode);
     }
   };
 
@@ -135,7 +205,7 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
     const nextInvert = !invertLcd;
     setInvertLcd(nextInvert);
     if (imgRef.current) {
-      runOcr(imgRef.current, cropBox, rotation, nextInvert, highContrast);
+      runOcr(imgRef.current, cropBox, rotation, nextInvert, highContrast, 'offline');
     }
   };
 
@@ -159,8 +229,12 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
           <div className="flex items-center gap-2">
             <ScanLine className={`w-5 h-5 ${isRose ? 'text-rose-400' : 'text-brand-400'}`} />
             <div>
-              <h3 className="text-base font-bold text-slate-100">Quét chỉ số ODO (Offline)</h3>
-              <p className="text-[10px] text-slate-400">Nhận diện trực tiếp trên máy, không gửi ảnh lên mạng</p>
+              <h3 className="text-base font-bold text-slate-100">Quét chỉ số ODO</h3>
+              <p className="text-[10px] text-slate-400">
+                {scanMode === 'ai' && aiSupported
+                  ? 'AI Gemini đọc chuẩn màn hình LCD & đồng hồ cơ (chỉ gửi vùng cắt)'
+                  : 'Nhận diện 100% offline trên máy, không cần mạng'}
+              </p>
             </div>
           </div>
           <button
@@ -172,6 +246,38 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
             <X className="w-5 h-5" />
           </button>
         </div>
+
+        {/* Chuyển đổi chế độ AI Gemini / Offline */}
+        {aiSupported && (
+          <div className="grid grid-cols-2 gap-2 bg-slate-950/70 p-1 rounded-xl border border-slate-800">
+            <button
+              type="button"
+              disabled={isScanning}
+              onClick={() => handleModeSwitch('ai')}
+              className={`py-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition ${
+                scanMode === 'ai'
+                  ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              AI Gemini (Chuẩn)
+            </button>
+            <button
+              type="button"
+              disabled={isScanning}
+              onClick={() => handleModeSwitch('offline')}
+              className={`py-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition ${
+                scanMode === 'offline'
+                  ? 'bg-slate-800 text-slate-100 border border-slate-700 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <WifiOff className="w-3.5 h-3.5" />
+              Offline trên máy
+            </button>
+          </div>
+        )}
 
         {/* Chưa có ảnh -> Chọn nguồn ảnh */}
         {!imageSrc ? (
@@ -219,8 +325,8 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
 
             <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-3 text-[11px] text-slate-400 space-y-1 leading-relaxed">
               <p className="font-semibold text-slate-300">Mẹo để nhận diện chính xác hơn:</p>
-              <p>• Chụp thẳng góc, đặt dãy số ODO ở vùng giữa khung hình.</p>
-              <p>• Nếu đồng hồ LCD chữ sáng trên nền tối, bật nút <strong>LCD nền tối</strong> sau khi chụp.</p>
+              <p>• Đặt dãy số ODO ở vùng giữa khung hình; app sẽ tự cắt đúng vùng số trước khi đọc.</p>
+              <p>• Khi mất mạng hoặc hết hạn mức miễn phí, app tự động chuyển sang nhận diện Offline.</p>
             </div>
           </div>
         ) : (
@@ -237,7 +343,7 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
                 className="max-h-56 w-full object-contain select-none"
               />
 
-              {/* Khung ngắm vùng ODO (khi rotation === 0 hiển thị chính xác tỷ lệ overlay) */}
+              {/* Khung ngắm vùng ODO */}
               {rotation === 0 && (
                 <div
                   className={`absolute pointer-events-none border-2 rounded-lg shadow-[0_0_0_9999px_rgba(0,0,0,0.55)] ${
@@ -268,20 +374,22 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
                     <RotateCw className="w-3 h-3" />
                     Xoay
                   </button>
-                  <button
-                    type="button"
-                    onClick={handleToggleInvert}
-                    disabled={isScanning}
-                    className={`px-2 py-1 rounded-lg border flex items-center gap-1 text-[10px] font-semibold transition ${
-                      invertLcd
-                        ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
-                        : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
-                    }`}
-                    title="Đảo màu cho đồng hồ LCD chữ sáng trên nền tối"
-                  >
-                    <Contrast className="w-3 h-3" />
-                    LCD nền tối
-                  </button>
+                  {scanMode === 'offline' && (
+                    <button
+                      type="button"
+                      onClick={handleToggleInvert}
+                      disabled={isScanning}
+                      className={`px-2 py-1 rounded-lg border flex items-center gap-1 text-[10px] font-semibold transition ${
+                        invertLcd
+                          ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
+                          : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+                      }`}
+                      title="Đảo màu cho đồng hồ LCD chữ sáng trên nền tối"
+                    >
+                      <Contrast className="w-3 h-3" />
+                      LCD nền tối
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -343,15 +451,19 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
               </div>
 
               <div className="flex items-center justify-between pt-1">
-                <label className="flex items-center gap-1.5 text-[10px] text-slate-400 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={highContrast}
-                    onChange={(e) => setHighContrast(e.target.checked)}
-                    className="rounded bg-slate-900 border-slate-700 accent-brand-500"
-                  />
-                  Tăng tương phản đen/trắng (Otsu)
-                </label>
+                {scanMode === 'offline' ? (
+                  <label className="flex items-center gap-1.5 text-[10px] text-slate-400 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={highContrast}
+                      onChange={(e) => setHighContrast(e.target.checked)}
+                      className="rounded bg-slate-900 border-slate-700 accent-brand-500"
+                    />
+                    Tăng tương phản đen/trắng (Otsu)
+                  </label>
+                ) : (
+                  <span className="text-[10px] text-slate-500">Chỉ gửi vùng ảnh cắt nhỏ tới AI</span>
+                )}
 
                 <button
                   type="button"
@@ -365,14 +477,14 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
               </div>
             </div>
 
-            {/* Preview ảnh đã tiền xử lý */}
+            {/* Preview ảnh vùng cắt */}
             {processedPreview && (
               <div className="flex items-center gap-3 bg-slate-950/60 border border-slate-800/80 rounded-xl p-2">
-                <span className="text-[10px] text-slate-500 flex-shrink-0">Vùng OCR đọc:</span>
+                <span className="text-[10px] text-slate-500 flex-shrink-0">Vùng cắt đọc:</span>
                 <img
                   src={processedPreview}
                   alt="Vùng ODO đã xử lý"
-                  className="h-9 max-w-[200px] object-contain rounded border border-slate-800 bg-white"
+                  className="h-9 max-w-[200px] object-contain rounded border border-slate-800 bg-slate-900"
                 />
               </div>
             )}
@@ -396,6 +508,12 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
               </div>
             )}
 
+            {fallbackNotice && (
+              <p className="text-[11px] text-sky-300 bg-sky-500/10 border border-sky-500/20 rounded-xl p-2.5 leading-relaxed">
+                ℹ️ {fallbackNotice}
+              </p>
+            )}
+
             {errorMsg && (
               <p className="text-[11px] text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-xl p-2.5 leading-relaxed">
                 {errorMsg}
@@ -405,9 +523,19 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
             {/* Kết quả nhận diện (cho phép sửa tay nhanh trước khi áp dụng) */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between">
-                <label className="text-xs text-slate-300 font-semibold flex items-center gap-1">
+                <label className="text-xs text-slate-300 font-semibold flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-                  Kết quả ODO (có thể sửa nhanh)
+                  <span>Kết quả ODO</span>
+                  {engineUsed === 'gemini' && (
+                    <span className="text-[9px] font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30 px-1.5 py-0.5 rounded-md">
+                      Gemini AI
+                    </span>
+                  )}
+                  {engineUsed === 'offline' && (
+                    <span className="text-[9px] font-bold bg-slate-800 text-slate-400 border border-slate-700 px-1.5 py-0.5 rounded-md">
+                      Offline
+                    </span>
+                  )}
                 </label>
                 {confidence !== null && !isScanning && (
                   <span className="text-[10px] text-slate-400">
