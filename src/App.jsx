@@ -311,8 +311,8 @@ export default function App() {
           if (targetVehicle) {
             // Người dùng sửa biển số trùng với một xe đã tạo trước đó -> Kích hoạt luồng HỢP NHẤT XE
             const confirmMerge = confirm(
-              `Biển số "${newVehiclePlate}" trùng với phương tiện "${targetVehicle.name}".\n\n` +
-              `Bạn có muốn HỢP NHẤT toàn bộ lịch sử đổ xăng & chi phí của xe này vào xe "${targetVehicle.name}" không?`
+              `Biển số "${newVehiclePlate}" đã có ở xe "${targetVehicle.name}".\n` +
+              `Gộp toàn bộ lịch sử đổ xăng và chi phí vào xe "${targetVehicle.name}"?`
             );
 
             if (!confirmMerge) return;
@@ -354,9 +354,9 @@ export default function App() {
                 return `${d}/${m}/${y}`;
               };
               const warnConfirm = confirm(
-                `⚠️ CẢNH BÁO BẤT THƯỜNG ODOMETER:\n` +
-                `Ngày ${formatDateStr(odoAnomaly.curr.date)} có chỉ số km (${Number(odoAnomaly.curr.odometer).toLocaleString()} km) nhỏ hơn ngày ${formatDateStr(odoAnomaly.prev.date)} (${Number(odoAnomaly.prev.odometer).toLocaleString()} km).\n\n` +
-                `Dữ liệu km giữa 2 xe có dấu hiệu bất thường. Bạn vẫn muốn tiếp tục HỢP NHẤT hay HỦY để kiểm tra lại?`
+                `Cảnh báo lệch ODO:\n` +
+                `Ngày ${formatDateStr(odoAnomaly.curr.date)} (${Number(odoAnomaly.curr.odometer).toLocaleString()} km) nhỏ hơn ngày ${formatDateStr(odoAnomaly.prev.date)} (${Number(odoAnomaly.prev.odometer).toLocaleString()} km).\n` +
+                `Vẫn tiếp tục gộp dữ liệu?`
               );
               if (!warnConfirm) return;
             }
@@ -396,7 +396,7 @@ export default function App() {
             setShowAddEditVehicleModal(false);
             setShowSuggestions(false);
             setEditingVehicleId(null);
-            alert(`Đã hợp nhất thành công toàn bộ dữ liệu sang xe "${targetVehicle.name}"!`);
+            alert(`Đã gộp dữ liệu vào xe "${targetVehicle.name}".`);
             return;
           }
         }
@@ -410,7 +410,7 @@ export default function App() {
           const inputNorm = normalizePlate(newVehiclePlate);
           const duplicateVehicle = vehicles.find(v => normalizePlate(v.plateNumber) === inputNorm);
           if (duplicateVehicle) {
-            alert(`Phương tiện với biển số "${newVehiclePlate}" đã tồn tại dưới tên "${duplicateVehicle.name}". Hệ thống sẽ chọn xe này cho bạn.`);
+            alert(`Biển số "${newVehiclePlate}" đã có ở xe "${duplicateVehicle.name}". Đã chuyển sang xe này.`);
             setCurrentVehicleId(duplicateVehicle.id.toString());
             localStorage.setItem('active_vehicle_id', duplicateVehicle.id.toString());
             setNewVehicleName('');
@@ -458,7 +458,7 @@ export default function App() {
       window.dispatchEvent(new CustomEvent('unsynced-changes-updated'));
     } catch (err) {
       console.error('Lỗi khi thao tác phương tiện:', err);
-      alert('Thao tác phương tiện thất bại: ' + err.message);
+      alert('Không thể lưu thông tin xe: ' + err.message);
     }
   };
 
@@ -497,20 +497,20 @@ export default function App() {
               <span className="flex flex-col items-end text-amber-300 bg-amber-500/15 px-2.5 py-1 rounded-xl border border-amber-400/30 whitespace-nowrap">
                 <span className="flex items-center gap-1 text-[11px] font-bold leading-tight">
                   <RefreshCw className="w-3 h-3 animate-spin text-amber-300" />
-                  Đang sync
+                  Đang đồng bộ
                 </span>
                 <span className="text-[11px] font-medium text-amber-200/90 leading-tight">
-                  Đang kết nối
+                  Vui lòng chờ
                 </span>
               </span>
             ) : hasUnsynced ? (
               <span className="flex flex-col items-end text-amber-300 bg-amber-500/15 px-2.5 py-1 rounded-xl border border-amber-400/30 whitespace-nowrap">
                 <span className="flex items-center gap-1 text-[11px] font-bold leading-tight">
                   <Cloud className="w-3 h-3 text-amber-300" />
-                  Chưa Sync
+                  Chưa đồng bộ
                 </span>
                 <span className="text-[11px] font-medium text-amber-200/90 leading-tight">
-                  Có data mới
+                  Có thay đổi
                 </span>
               </span>
             ) : (
@@ -518,7 +518,7 @@ export default function App() {
                 <span className="flex items-center gap-1 text-[11px] font-bold leading-tight">
                   <Cloud className="w-3 h-3 text-brand-400" />
                   <Check className="w-2.5 h-2.5 text-brand-400" />
-                  Đã Sync
+                  Đã đồng bộ
                 </span>
                 <span className="text-[11px] font-medium text-slate-300 leading-tight num-tabular">
                   {formatLastSyncHeader(lastSyncedTime)}
@@ -793,7 +793,7 @@ export default function App() {
                         <button 
                           onClick={async (e) => {
                             e.stopPropagation();
-                            if (confirm(`Bạn có chắc chắn muốn xóa xe "${v.name}" và toàn bộ dữ liệu đổ xăng, chi phí của xe này?`)) {
+                            if (confirm(`Xóa xe "${v.name}"? Toàn bộ lịch sử đổ xăng và chi phí của xe này sẽ bị xóa vĩnh viễn.`)) {
                               await db.vehicles.delete(v.id);
                               await db.refuelings.where('vehicleId').equals(v.id).delete();
                               await db.expenses.where('vehicleId').equals(v.id).delete();
@@ -1099,9 +1099,9 @@ export default function App() {
                     localStorage.removeItem('google_drive_unsynced_changes');
                     setConflictData(null);
                     window.dispatchEvent(new CustomEvent('google-drive-sync-success', { detail: syncTime }));
-                    alert('Đã tải và khôi phục dữ liệu từ đám mây thành công!');
+                    alert('Đã khôi phục dữ liệu từ Google Drive.');
                   } catch (err) {
-                    alert('Lỗi khôi phục: ' + err.message);
+                    alert('Khôi phục thất bại: ' + err.message);
                   }
                 }}
                 className="w-full bg-slate-900/80 border border-slate-800 hover:border-brand-500/30 p-3.5 rounded-2xl text-left transition duration-200 group active:scale-98"
@@ -1133,9 +1133,9 @@ export default function App() {
                     localStorage.setItem('google_drive_last_synced_cloud_timestamp', syncTime);
                     localStorage.removeItem('google_drive_unsynced_changes');
                     window.dispatchEvent(new CustomEvent('google-drive-sync-success', { detail: syncTime }));
-                    alert('Đã ghi đè dữ liệu thiết bị lên đám mây thành công!');
+                    alert('Đã cập nhật dữ liệu lên Google Drive.');
                   } catch (err) {
-                    alert('Lỗi ghi đè: ' + err.message);
+                    alert('Cập nhật thất bại: ' + err.message);
                   }
                 }}
                 className="w-full bg-slate-900/80 border border-slate-800 hover:border-amber-500/30 p-3.5 rounded-2xl text-left transition duration-200 group active:scale-98"

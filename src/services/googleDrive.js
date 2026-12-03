@@ -431,7 +431,7 @@ export const googleDriveService = {
           window.dispatchEvent(new CustomEvent('google-drive-login-success'));
         } catch (err) {
           console.error('Cloudflare Worker token exchange failed:', err);
-          alert('Đăng nhập Google qua Worker thất bại: ' + err.message);
+          alert('Đăng nhập Google thất bại: ' + err.message);
         }
       }
     });
@@ -518,13 +518,13 @@ export const googleDriveService = {
   // Gọi đăng nhập Google hiển thị Popup
   async login() {
     if (!CLIENT_ID) {
-      alert('Vui lòng cấu hình VITE_GOOGLE_CLIENT_ID trong file .env');
+      alert('Thiếu cấu hình VITE_GOOGLE_CLIENT_ID.');
       return;
     }
 
     const sdkReady = await this.waitForGoogleSDK(5000);
     if (!sdkReady) {
-      alert('Thư viện đăng nhập Google chưa thể tải xong, vui lòng kiểm tra kết nối mạng và thử lại sau.');
+      alert('Không tải được thư viện đăng nhập Google. Kiểm tra mạng rồi thử lại.');
       return;
     }
 

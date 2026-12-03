@@ -95,7 +95,7 @@ export default function SyncBackup() {
     let token = googleDriveService.getAccessToken();
 
     if (!token && googleDriveService.isConnected()) {
-      showStatus('Đang tự động gia hạn phiên đăng nhập...', 'info');
+      showStatus('Đang gia hạn phiên đăng nhập...', 'info');
       token = await googleDriveService.ensureValidToken();
     }
 
@@ -111,14 +111,14 @@ export default function SyncBackup() {
       }
     } else {
       setLoading(false);
-      showStatus('Phiên đăng nhập hết hạn, vui lòng Đăng nhập lại.', 'info');
+      showStatus('Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.', 'info');
       setReauthRequired(true);
 
       const handleSuccess = async () => {
         window.removeEventListener('google-drive-login-success', handleSuccess);
         try {
           setLoading(true);
-          showStatus('Đang thực hiện tác vụ...', 'info');
+          showStatus('Đang đồng bộ...', 'info');
           await actionFn();
         } catch (err) {
           console.error(err);
@@ -136,7 +136,7 @@ export default function SyncBackup() {
   const handleLogout = () => {
     googleDriveService.logout();
     setIsConnected(false);
-    showStatus('Đã đăng xuất tài khoản Google.', 'info');
+    showStatus('Đã đăng xuất Google Drive.', 'info');
   };
 
   const showStatus = (msg, type = 'info') => {
@@ -164,7 +164,7 @@ export default function SyncBackup() {
   // Sao lưu và Hợp nhất thông minh lên Google Drive (có đối soát chênh lệch 2 chiều)
   const handleCloudSmartBackup = () => {
     executeWithToken(async () => {
-      showStatus('Đang đối chiếu dữ liệu với Google Drive...', 'info');
+      showStatus('Đang kiểm tra dữ liệu trên Google Drive...', 'info');
       const checkResult = await googleDriveService.inspectDiscrepancies();
 
       if (checkResult.discrepancies && checkResult.discrepancies.length > 0) {
@@ -180,22 +180,22 @@ export default function SyncBackup() {
         return;
       }
 
-      showStatus('Đang hợp nhất và sao lưu...', 'info');
+      showStatus('Đang đồng bộ dữ liệu...', 'info');
       const result = await googleDriveService.executeMergeWithDecisions(checkResult.cloudData, checkResult.localData, []);
       const syncTime = result.timestamp;
       setLastSynced(syncTime);
-      showStatus(`Đã hợp nhất & sao lưu thành công! (${result.vehiclesCount} xe, ${result.refuelingsCount} lần đổ xăng, ${result.expensesCount} chi phí)`, 'success');
+      showStatus(`Đã đồng bộ: ${result.vehiclesCount} xe · ${result.refuelingsCount} đổ xăng · ${result.expensesCount} chi phí.`, 'success');
     });
   };
 
   // Phục hồi từ Google Drive (có đối soát chênh lệch 2 chiều)
   const handleCloudRestore = () => {
-    if (!confirm('Hành động này sẽ tải lại bản sao lưu từ Google Drive và hợp nhất với dữ liệu thiết bị của bạn. Tiếp tục?')) {
+    if (!confirm('Tải bản sao lưu từ Google Drive và gộp với dữ liệu trên máy?')) {
       return;
     }
 
     executeWithToken(async () => {
-      showStatus('Đang tải và đối chiếu dữ liệu từ Google Drive...', 'info');
+      showStatus('Đang tải dữ liệu từ Google Drive...', 'info');
       const checkResult = await googleDriveService.inspectDiscrepancies();
 
       if (checkResult.discrepancies && checkResult.discrepancies.length > 0) {
@@ -211,10 +211,10 @@ export default function SyncBackup() {
         return;
       }
 
-      showStatus('Đang hợp nhất dữ liệu...', 'info');
+      showStatus('Đang gộp dữ liệu...', 'info');
       const result = await googleDriveService.executeMergeWithDecisions(checkResult.cloudData, checkResult.localData, []);
       setLastSynced(result.timestamp);
-      showStatus('Khôi phục & hợp nhất dữ liệu thành công! Ứng dụng đã cập nhật.', 'success');
+      showStatus('Đã khôi phục và gộp dữ liệu từ Google Drive.', 'success');
     });
   };
 
@@ -223,7 +223,7 @@ export default function SyncBackup() {
     if (!pendingSyncData) return;
     executeWithToken(async () => {
       setShowDiscrepancyModal(false);
-      showStatus('Đang thực hiện đồng bộ theo lựa chọn của bạn...', 'info');
+      showStatus('Đang đồng bộ theo lựa chọn của bạn...', 'info');
 
       const formattedDecisions = pendingSyncData.discrepancies.map(d => {
         const key = d.id?.toString() || normalizePlate(d.plateNumber) || d.name;
@@ -244,7 +244,7 @@ export default function SyncBackup() {
       const syncTime = result.timestamp;
       setLastSynced(syncTime);
       setPendingSyncData(null);
-      showStatus(`Đã đồng bộ hoàn tất! (${result.vehiclesCount} xe, ${result.refuelingsCount} lần đổ xăng, ${result.expensesCount} chi phí)`, 'success');
+      showStatus(`Đã đồng bộ: ${result.vehiclesCount} xe · ${result.refuelingsCount} đổ xăng · ${result.expensesCount} chi phí.`, 'success');
     });
   };
 
@@ -292,7 +292,7 @@ export default function SyncBackup() {
       document.body.appendChild(downloadAnchor);
       downloadAnchor.click();
       downloadAnchor.remove();
-      showStatus('Đã xuất file sao lưu JSON thành công!', 'success');
+      showStatus('Đã xuất file sao lưu JSON.', 'success');
     } catch (err) {
       showStatus('Lỗi xuất file: ' + err.message, 'error');
     }
@@ -306,12 +306,12 @@ export default function SyncBackup() {
     // 1. Bộ lọc định dạng file JSON
     const isJson = file.type === 'application/json' || file.name.endsWith('.json');
     if (!isJson) {
-      showStatus('Chỉ chấp nhận tệp tin định dạng JSON (.json)', 'error');
+      showStatus('Chỉ hỗ trợ file định dạng .json.', 'error');
       e.target.value = '';
       return;
     }
 
-    if (!confirm('Hành động này sẽ Ghi đè toàn bộ dữ liệu hiện có bằng dữ liệu trong file. Tiếp tục?')) {
+    if (!confirm('Ghi đè toàn bộ dữ liệu trên máy bằng file này? Dữ liệu hiện tại sẽ bị thay thế.')) {
       e.target.value = '';
       return;
     }
@@ -321,7 +321,7 @@ export default function SyncBackup() {
       try {
         const parsedData = JSON.parse(event.target.result);
         await importToDB(parsedData);
-        showStatus('Đã khôi phục dữ liệu từ file JSON thành công!', 'success');
+        showStatus('Đã khôi phục dữ liệu từ file JSON.', 'success');
       } catch (err) {
         showStatus('Khôi phục thất bại: ' + err.message, 'error');
       } finally {
@@ -331,7 +331,7 @@ export default function SyncBackup() {
     };
 
     fileReader.onerror = () => {
-      showStatus('Không thể đọc tệp tin này.', 'error');
+      showStatus('Không đọc được file này. Hãy chọn lại file JSON hợp lệ.', 'error');
       e.target.value = '';
     };
 
@@ -529,12 +529,12 @@ export default function SyncBackup() {
         <div className="flex items-center gap-3 text-xs">
           <div>
             <span className="text-slate-500">Phiên bản: </span>
-            <span className="text-brand-400 font-semibold font-mono bg-brand-500/10 px-2 py-0.5 rounded border border-brand-500/10">v1.3.6</span>
+            <span className="text-brand-400 font-semibold font-mono bg-brand-500/10 px-2 py-0.5 rounded border border-brand-500/10">v1.3.7</span>
           </div>
           <div className="h-3 w-[1px] bg-slate-800"></div>
           <div>
             <span className="text-slate-500">Cập nhật: </span>
-            <span className="text-slate-300 font-medium">03/12/2026 08:01</span>
+            <span className="text-slate-300 font-medium">03/12/2026 08:20</span>
           </div>
         </div>
         <div className="text-[10px] text-slate-500 font-semibold pt-2 border-t border-slate-800/60 w-full mt-1">

@@ -87,7 +87,7 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!vehicleId || !amount || !category) {
-      alert('Vui lòng điền các trường bắt buộc');
+      alert('Hãy chọn danh mục và nhập số tiền.');
       return;
     }
 
@@ -140,7 +140,7 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
   };
 
   const handleDelete = async (id) => {
-    if (confirm('Bạn có chắc chắn muốn xóa chi phí này?')) {
+    if (confirm('Xóa khoản chi phí này?')) {
       await db.expenses.delete(id);
       localStorage.setItem('google_drive_unsynced_changes', 'true');
       window.dispatchEvent(new CustomEvent('unsynced-changes-updated'));
@@ -255,7 +255,7 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
                     type="button"
                     onClick={() => setShowOdoScanner(true)}
                     className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 transition active:scale-95"
-                    title="Quét chỉ số ODO từ ảnh (Offline)"
+                    title="Quét ODO từ ảnh"
                   >
                     <ScanLine className="w-4 h-4" />
                   </button>

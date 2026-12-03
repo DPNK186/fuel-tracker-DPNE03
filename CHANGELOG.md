@@ -2,6 +2,18 @@
 
 Tất cả các thay đổi quan trọng của dự án sẽ được ghi nhận tại đây.
 
+## 🚀 [1.3.7] - 2026-12-03
+
+### Improved (HTML CSP, Mobile UX & Chuẩn hóa UX Copy)
+
+- **Nâng cấp các trang HTML tuân thủ CSP & đồng bộ `docs/DESIGN.md`:**
+  - Tách toàn bộ CSS nội tuyến (`<style>`, `style="..."`) trong `public/privacy.html` và `public/terms.html` sang `public/legal.css` (0 inline style/script), đồng bộ màu Lime `#a3e635` trên `#0b0f19`/`#111827`, font `Outfit`, chống tràn ngang URL dài trên màn hình nhỏ (`320px–390px`), thêm header/footer điều hướng và `#en` gắn `lang="en"`.
+  - Cập nhật mục 3 của `public/privacy.html` phản ánh đúng thực tế cả 2 chế độ quét ODO (Offline cục bộ và AI Gemini gửi vùng cắt 5:1).
+  - Nâng cấp `index.html` với màn hình tải ban đầu tối giản (`public/splash.css`), `<noscript>` fallback, `viewport-fit=cover` cho iOS safe-area, `theme-color: #0b0f19` và `preconnect` Google Fonts; đồng bộ `vite.config.js`.
+- **Rà soát & Chuẩn hóa toàn bộ UX Copy (Modal, nhãn nút, cảnh báo & tooltip):**
+  - Rút gọn thông báo xác nhận, cảnh báo ODO, trạng thái đồng bộ và lỗi trên `App.jsx`, `RefuelingForm.jsx`, `ExpenseForm.jsx`, `SyncBackup.jsx`, `OdoScannerModal.jsx`, `googleDrive.js`.
+  - Thống nhất thuật ngữ (*xe / đổ xăng / chi phí / ODO / đồng bộ*), bỏ văn phong thừa và cập nhật tooltip quét ODO cho đúng thực tế.
+
 ## 🚀 [1.3.6] - 2026-12-03
 
 ### Added & Improved (UX Quét ODO, Nhận diện Thương hiệu & Design System)

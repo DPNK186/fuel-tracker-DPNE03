@@ -95,7 +95,7 @@ export default function RefuelingForm({ currentVehicleId, expandForm, setExpandF
 
     // 1. Cảnh báo lượng xăng đổ vượt quá dung tích bình xăng của xe
     if (litersNum > capacity) {
-      warnings.push(`Lượng xăng đổ (${litersNum}L) vượt quá dung tích bình xăng của xe (${capacity}L).`);
+      warnings.push(`Lượng xăng (${litersNum} L) vượt dung tích bình (${capacity} L).`);
     }
 
     // Lấy tất cả các bản ghi của xe này trừ bản ghi đang sửa (nếu có)
@@ -114,19 +114,19 @@ export default function RefuelingForm({ currentVehicleId, expandForm, setExpandF
       // ODO nhập nhỏ hơn ODO của một lần đổ ở ngày trước đó
       const odoClashBefore = beforeLogs.some(log => log.odometer > odoNum);
       if (odoClashBefore) {
-        warnings.push("ODO nhập nhỏ hơn lần đổ ở ngày trước đó (có thể nhập nhầm ODO).");
+        warnings.push('ODO nhỏ hơn lần đổ trước đó. Kiểm tra lại số km.');
       }
 
       // ODO nhập lớn hơn ODO của một lần đổ ở ngày sau đó
       const odoClashAfter = afterLogs.some(log => log.odometer < odoNum);
       if (odoClashAfter) {
-        warnings.push("ODO nhập lớn hơn lần đổ ở ngày sau đó (có thể nhập nhầm ODO).");
+        warnings.push('ODO lớn hơn lần đổ sau đó. Kiểm tra lại số km.');
       }
 
       // Kiểm tra trùng ODO trong cùng một ngày
       const odoClashSameDay = sameDayLogs.some(log => log.odometer === odoNum);
       if (odoClashSameDay) {
-        warnings.push("Chỉ số ODO nhập bị trùng với một lần đổ khác trong cùng ngày.");
+        warnings.push('Trùng ODO với một lần đổ khác trong cùng ngày.');
       }
 
       // 3. Cảnh báo quãng đường di chuyển giữa 2 lần đổ quá dài (bỏ quên không nhập)
@@ -140,7 +140,7 @@ export default function RefuelingForm({ currentVehicleId, expandForm, setExpandF
         const limit = capacity * 1.5 * efficiencyRate;
 
         if (distance > limit) {
-          warnings.push(`Quãng đường giữa 2 lần đổ khá dài (${distance} km > ngưỡng ${Math.round(limit)} km). Bạn có quên ghi nhận lần đổ nào ở giữa không?`);
+          warnings.push(`Quãng đường tăng ${distance} km (vượt mức ${Math.round(limit)} km). Kiểm tra xem có bỏ sót lần đổ nào không.`);
         }
       }
     }
@@ -296,7 +296,7 @@ export default function RefuelingForm({ currentVehicleId, expandForm, setExpandF
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!vehicleId || !odometer || !liters || !totalCost) {
-      alert('Vui lòng nhập đầy đủ các trường thông tin bắt buộc');
+      alert('Hãy nhập đủ ODO, số lít và tổng tiền.');
       return;
     }
 
@@ -365,7 +365,7 @@ export default function RefuelingForm({ currentVehicleId, expandForm, setExpandF
   };
 
   const handleDelete = async (id) => {
-    if (confirm('Bạn có chắc chắn muốn xóa bản ghi này?')) {
+    if (confirm('Xóa lần đổ xăng này?')) {
       await db.refuelings.delete(id);
       localStorage.setItem('google_drive_unsynced_changes', 'true');
       window.dispatchEvent(new CustomEvent('unsynced-changes-updated'));
@@ -453,7 +453,7 @@ export default function RefuelingForm({ currentVehicleId, expandForm, setExpandF
                     type="button"
                     onClick={() => setShowOdoScanner(true)}
                     className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg bg-brand-500/15 hover:bg-brand-500/25 text-brand-400 transition active:scale-95"
-                    title="Quét chỉ số ODO từ ảnh (Offline)"
+                    title="Quét ODO từ ảnh"
                   >
                     <ScanLine className="w-4 h-4" />
                   </button>

@@ -18,13 +18,13 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['favicon.ico', 'favicon.svg', 'Icon1.png', 'icon-128.png', 'favicon-32.png', 'icon-192.png', 'icon-512.png'],
+      includeAssets: ['favicon.ico', 'favicon.svg', 'splash.css', 'Icon1.png', 'icon-128.png', 'favicon-32.png', 'icon-192.png', 'icon-512.png'],
       manifest: {
         name: 'Xăng Xe',
         short_name: 'Xăng Xe',
         description: 'Ứng dụng quản lý nhiên liệu và chi phí xe offline-first',
-        theme_color: '#0f172a',
-        background_color: '#0f172a',
+        theme_color: '#0b0f19',
+        background_color: '#0b0f19',
         display: 'standalone',
         orientation: 'portrait',
         icons: [

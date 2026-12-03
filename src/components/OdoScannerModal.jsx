@@ -156,7 +156,7 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
     setEngineUsed('offline');
 
     if (!result.value) {
-      setErrorMsg('Chưa đọc được số rõ ràng. Hãy chạm đúng dãy số ODO hoặc bật/tắt LCD nền tối rồi thử lại.');
+      setErrorMsg('Chưa đọc được số. Chạm đúng hàng ODO hoặc bật LCD nền tối rồi quét lại.');
     }
   }, []);
 
@@ -188,7 +188,7 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
           setEngineUsed('gemini');
 
           if (!aiResult.value) {
-            setErrorMsg('Gemini AI chưa thấy số ODO rõ trong khung. Hãy chạm vào đúng vị trí số rồi bấm Gửi lại.');
+            setErrorMsg('AI chưa thấy số ODO rõ trong khung. Chạm lại vào hàng số rồi gửi lại.');
           }
           return;
         } catch (aiErr) {
@@ -294,7 +294,7 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
   const handleConfirm = () => {
     const cleaned = ocrResult.toString().replace(/[^0-9]/g, '');
     if (!cleaned) {
-      setErrorMsg('Vui lòng nhập hoặc quét một chỉ số ODO hợp lệ.');
+      setErrorMsg('Hãy quét hoặc nhập chỉ số ODO hợp lệ.');
       return;
     }
     onConfirm(cleaned);
