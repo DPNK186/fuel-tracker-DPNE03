@@ -2,89 +2,84 @@
 <html lang="vi">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Chính sách Quyền riêng tư - Xăng Xe (AI Fuel Tracker)</title>
-    <style>
-      body {
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-        background: #0f172a;
-        color: #e2e8f0;
-        line-height: 1.65;
-        margin: 0;
-        padding: 24px 16px;
-      }
-      .container {
-        max-width: 720px;
-        margin: 0 auto;
-        background: #1e293b;
-        border: 1px solid #334155;
-        border-radius: 16px;
-        padding: 28px;
-      }
-      h1 {
-        color: #38bdf8;
-        font-size: 1.5rem;
-        margin-top: 0;
-      }
-      h2 {
-        color: #f8fafc;
-        font-size: 1.1rem;
-        margin-top: 24px;
-      }
-      p, li {
-        color: #cbd5e1;
-        font-size: 0.95rem;
-      }
-      code {
-        background: #0f172a;
-        padding: 2px 6px;
-        border-radius: 6px;
-        color: #7dd3fc;
-        font-size: 0.85rem;
-      }
-      hr {
-        border: 0;
-        border-top: 1px solid #334155;
-        margin: 28px 0;
-      }
-    </style>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0f19" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700&display=swap" />
+    <link rel="stylesheet" href="./legal.css" />
+    <title>Chính sách Quyền riêng tư — Xăng Xe</title>
   </head>
   <body>
-    <div class="container">
-      <h1>Chính sách Quyền riêng tư / Privacy Policy</h1>
-      <p><strong>Ứng dụng:</strong> Xăng Xe (AI Fuel Tracker)<br /><strong>Cập nhật lần cuối:</strong> 2026</p>
+    <div class="legal-shell">
+      <header class="legal-header">
+        <a href="./" class="legal-brand">
+          <img src="./icon-128.png" alt="Logo Xăng Xe" />
+          <span>Xăng Xe</span>
+        </a>
+        <nav class="legal-nav" aria-label="Điều hướng trang pháp lý">
+          <a href="#en" class="legal-btn">English</a>
+          <a href="./" class="legal-btn-primary">Mở ứng dụng</a>
+        </nav>
+      </header>
 
-      <h2>1. Lưu trữ dữ liệu cục bộ (Local-first)</h2>
-      <p>
-        Mọi dữ liệu phương tiện, lịch sử đổ xăng, chi phí bảo dưỡng và ảnh hóa đơn của bạn đều được lưu trữ trực tiếp trên trình duyệt của thiết bị (IndexedDB). Ứng dụng không vận hành máy chủ cơ sở dữ liệu trung tâm để thu thập thông tin cá nhân của người dùng.
-      </p>
+      <main class="legal-card">
+        <h1 class="legal-title">Chính sách Quyền riêng tư</h1>
+        <p class="legal-meta">
+          <span>Ứng dụng: Xăng Xe (AI Fuel Tracker)</span>
+          <span>Cập nhật: 03/12/2026</span>
+        </p>
 
-      <h2>2. Quyền truy cập Google Drive</h2>
-      <p>
-        Khi bạn chủ động kết nối Google Drive để sao lưu dữ liệu, ứng dụng chỉ yêu cầu quyền duy nhất là <code>https://www.googleapis.com/auth/drive.appdata</code>.
-      </p>
-      <ul>
-        <li>Ứng dụng <strong>chỉ</strong> đọc và ghi tệp sao lưu <code>fuel_tracker_backup.json</code> nằm trong thư mục ứng dụng ẩn (<code>appDataFolder</code>) trên chính Google Drive của bạn.</li>
-        <li>Ứng dụng <strong>không</strong> có quyền xem, sửa hoặc xóa bất kỳ tệp tin, hình ảnh hay thư mục nào khác trên Google Drive của bạn.</li>
-        <li>Dữ liệu sao lưu không bao giờ được chia sẻ, bán hoặc chuyển giao cho bất kỳ bên thứ ba nào.</li>
-      </ul>
+        <section class="legal-section">
+          <h2>1. Dữ liệu lưu trên thiết bị</h2>
+          <p>
+            Thông tin xe, lịch sử đổ xăng, chi phí và ảnh hóa đơn được lưu trực tiếp trong bộ nhớ trình duyệt trên thiết bị của bạn (<code>IndexedDB</code>). Ứng dụng không có máy chủ cơ sở dữ liệu trung tâm để thu thập thông tin cá nhân.
+          </p>
+        </section>
 
-      <h2>3. Xử lý hình ảnh (OCR & Hóa đơn)</h2>
-      <p>
-        Tính năng chụp/chọn ảnh hóa đơn và quét chỉ số ODO được xử lý 100% cục bộ trên thiết bị của bạn, không tải ảnh lên máy chủ bên ngoài.
-      </p>
+        <section class="legal-section">
+          <h2>2. Đồng bộ Google Drive</h2>
+          <p>
+            Khi bạn chủ động kết nối Google Drive, ứng dụng chỉ yêu cầu duy nhất quyền <code>https://www.googleapis.com/auth/drive.appdata</code>:
+          </p>
+          <ul>
+            <li><strong>Chỉ</strong> đọc và ghi file sao lưu <code>fuel_tracker_backup.json</code> trong thư mục ẩn riêng của ứng dụng (<code>appDataFolder</code>).</li>
+            <li><strong>Không</strong> xem, sửa hay xóa bất kỳ tệp hoặc thư mục nào khác trên Google Drive của bạn.</li>
+            <li>Dữ liệu sao lưu không được chia sẻ hay bán cho bên thứ ba.</li>
+          </ul>
+        </section>
 
-      <h2>4. Xóa dữ liệu</h2>
-      <p>
-        Bạn có thể ngắt kết nối Google Drive bất cứ lúc nào trong mục <strong>Sao lưu</strong> của ứng dụng, hoặc thu hồi quyền truy cập tại <a href="https://myaccount.google.com/permissions" style="color:#38bdf8;">Google Account Permissions</a>.
-      </p>
+        <section class="legal-section">
+          <h2>3. Xử lý ảnh hóa đơn và quét ODO</h2>
+          <ul>
+            <li><strong>Ảnh hóa đơn &amp; Quét ODO Offline:</strong> xử lý hoàn toàn trên thiết bị, không gửi ảnh ra ngoài.</li>
+            <li><strong>Quét ODO bằng AI Gemini (tùy chọn):</strong> chỉ gửi duy nhất vùng ảnh cắt nhỏ quanh dãy số ODO (tỉ lệ 5:1, không chứa ảnh toàn cảnh hay thông tin cá nhân) qua proxy bảo mật tới Google Gemini API để đọc số, không lưu lại ảnh trên máy chủ.</li>
+          </ul>
+        </section>
 
-      <hr />
+        <section class="legal-section">
+          <h2>4. Ngắt kết nối và xóa dữ liệu</h2>
+          <p>
+            Bạn có thể đăng xuất Google Drive bất cứ lúc nào trong mục <strong>Đồng bộ</strong> của ứng dụng, hoặc thu hồi quyền tại <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">Google Account Permissions (mở tab mới)</a>.
+          </p>
+        </section>
 
-      <h2>English Summary</h2>
-      <p>
-        <strong>Xăng Xe (AI Fuel Tracker)</strong> is an offline-first application. All vehicle, refueling, and expense records are stored locally on your device. If you opt in to Google Drive backup, the app requests only the <code>drive.appdata</code> scope to read and write its own hidden backup file (<code>fuel_tracker_backup.json</code>) in your personal Google Drive. We do not access any other files, do not collect personal data, and do not share any user data with third parties.
-      </p>
+        <hr class="legal-divider" />
+
+        <section id="en" lang="en" class="legal-section">
+          <h2>English Summary</h2>
+          <p>
+            <strong>Xăng Xe (AI Fuel Tracker)</strong> is an offline-first app. All vehicle, refueling, expense records, and receipt photos stay locally in your browser storage. When you opt in to Google Drive sync, the app requests only the <code>drive.appdata</code> scope to read and write <code>fuel_tracker_backup.json</code> inside its hidden app folder. Offline ODO scanning runs locally; optional Gemini AI scanning sends only the small cropped odometer strip to read digits and does not store images. We do not collect personal data or share data with third parties.
+          </p>
+        </section>
+      </main>
+
+      <footer class="legal-footer">
+        <span>Build by ĐPNE03</span>
+        <a href="./terms.html">Xem Điều khoản Sử dụng →</a>
+      </footer>
     </div>
   </body>
 </html>

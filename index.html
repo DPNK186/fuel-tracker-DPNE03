@@ -2,16 +2,34 @@
 <html lang="vi">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0f19" />
+    <meta name="description" content="Ứng dụng quản lý nhiên liệu, hiệu suất km/L, quét ODO và chi phí xe offline-first." />
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="./splash.css" />
     <title>Xăng Xe</title>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
-    <script type="module" crossorigin src="/fuel-tracker-DPNE03/assets/index-Dlf128rU.js"></script>
+    <script type="module" crossorigin src="/fuel-tracker-DPNE03/assets/index-C0K4EZtz.js"></script>
     <link rel="stylesheet" crossorigin href="/fuel-tracker-DPNE03/assets/index-FpdV94ty.css">
   <link rel="manifest" href="/fuel-tracker-DPNE03/manifest.webmanifest"></head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="app-splash" role="status" aria-live="polite">
+        <img src="./icon-128.png" alt="Logo Xăng Xe" class="app-splash-logo" />
+        <p class="app-splash-title">Xăng Xe</p>
+        <div class="app-splash-spinner" aria-hidden="true"></div>
+        <p class="app-splash-status">Đang tải dữ liệu...</p>
+      </div>
+    </div>
+    <noscript>
+      <div class="app-noscript">
+        <strong>Cần bật JavaScript để mở Xăng Xe</strong>
+        Ứng dụng lưu dữ liệu trực tiếp trên trình duyệt. Hãy bật JavaScript trong cài đặt trình duyệt rồi tải lại trang.
+      </div>
+    </noscript>
   </body>
 </html>
