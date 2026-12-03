@@ -1,30 +1,45 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Camera, Image as ImageIcon, X, RotateCw, ScanLine, RefreshCw, Check, Contrast, Sparkles, WifiOff } from 'lucide-react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import {
+  Camera,
+  Image as ImageIcon,
+  X,
+  RotateCw,
+  ScanLine,
+  RefreshCw,
+  Check,
+  Contrast,
+  Sparkles,
+  WifiOff,
+  Crosshair,
+  Send
+} from 'lucide-react';
 import {
   isAiOdoAvailable,
   prepareOdoImageForAI,
   recognizeOdoWithAI,
+  detectOdoCenterOffline,
   preprocessOdoCanvas,
   recognizeOdoFromCanvas
 } from '../services/odoOcr';
 
-const DEFAULT_CROP = {
-  x: 0.12,
-  y: 0.35,
-  width: 0.76,
-  height: 0.28
-};
+const ASPECT_RATIO = 5; // Ô chữ nhật tỉ lệ cố định 5:1 (Rộng : Cao)
+const DEFAULT_CENTER = { cx: 0.5, cy: 0.5 };
+const DEFAULT_BOX_WIDTH = 0.68;
 
 export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColor = 'brand' }) {
   const aiSupported = isAiOdoAvailable();
 
   const [scanMode, setScanMode] = useState(() => (aiSupported && navigator.onLine ? 'ai' : 'offline'));
   const [imageSrc, setImageSrc] = useState(null);
-  const [cropBox, setCropBox] = useState(DEFAULT_CROP);
+  const [imgDims, setImgDims] = useState({ w: 4, h: 3 });
+  const [center, setCenter] = useState(DEFAULT_CENTER);
+  const [boxWidth, setBoxWidth] = useState(DEFAULT_BOX_WIDTH);
   const [rotation, setRotation] = useState(0);
   const [invertLcd, setInvertLcd] = useState(false);
   const [highContrast, setHighContrast] = useState(true);
 
+  const [isDetectingPos, setIsDetectingPos] = useState(false);
+  const [posHintText, setPosHintText] = useState('');
   const [processedPreview, setProcessedPreview] = useState(null);
   const [isScanning, setIsScanning] = useState(false);
   const [scanStatus, setScanStatus] = useState('');
@@ -37,14 +52,44 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
   const [errorMsg, setErrorMsg] = useState('');
 
   const imgRef = useRef(null);
+  const stageRef = useRef(null);
+  const isDraggingRef = useRef(false);
+  const userTouchedRef = useRef(false);
+
   const isRose = accentColor === 'rose';
+
+  // Tính toán cropBox { x, y, width, height } (0..1) đảm bảo đúng tỉ lệ 5:1 theo kích thước pixel thực tế
+  const cropBox = useMemo(() => {
+    const isQuarter = rotation === 90 || rotation === 270;
+    const effW = isQuarter ? imgDims.h : imgDims.w;
+    const effH = isQuarter ? imgDims.w : imgDims.h;
+
+    const wFrac = Math.min(0.96, Math.max(0.24, boxWidth));
+    // pixelHeight = pixelWidth / 5 => hFrac = (wFrac * effW / 5) / effH
+    const rawHFrac = (wFrac * effW) / (ASPECT_RATIO * Math.max(1, effH));
+    const hFrac = Math.min(0.85, Math.max(0.08, rawHFrac));
+
+    const clampedCx = Math.min(1 - wFrac / 2, Math.max(wFrac / 2, center.cx));
+    const clampedCy = Math.min(1 - hFrac / 2, Math.max(hFrac / 2, center.cy));
+
+    return {
+      x: clampedCx - wFrac / 2,
+      y: clampedCy - hFrac / 2,
+      width: wFrac,
+      height: hFrac
+    };
+  }, [center, boxWidth, imgDims, rotation]);
 
   const resetState = useCallback(() => {
     setImageSrc(null);
-    setCropBox(DEFAULT_CROP);
+    setImgDims({ w: 4, h: 3 });
+    setCenter(DEFAULT_CENTER);
+    setBoxWidth(DEFAULT_BOX_WIDTH);
     setRotation(0);
     setInvertLcd(false);
     setHighContrast(true);
+    setIsDetectingPos(false);
+    setPosHintText('');
     setProcessedPreview(null);
     setIsScanning(false);
     setScanStatus('');
@@ -55,6 +100,8 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
     setEngineUsed(null);
     setFallbackNotice('');
     setErrorMsg('');
+    userTouchedRef.current = false;
+    isDraggingRef.current = false;
     setScanMode(aiSupported && navigator.onLine ? 'ai' : 'offline');
   }, [aiSupported]);
 
@@ -63,6 +110,24 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
       resetState();
     }
   }, [isOpen, resetState]);
+
+  // Chạy gợi ý vị trí tâm số ODO bằng OCR offline (chỉ di chuyển khung nếu người dùng chưa tự chạm)
+  const runAutoLocate = useCallback(async (imgEl, rot) => {
+    if (!imgEl || !imgEl.naturalWidth) return;
+    setIsDetectingPos(true);
+    setPosHintText('Đang gợi ý vị trí số ODO...');
+
+    const suggestion = await detectOdoCenterOffline(imgEl, { rotation: rot });
+    setIsDetectingPos(false);
+
+    if (suggestion && !userTouchedRef.current) {
+      setCenter({ cx: suggestion.cx, cy: suggestion.cy });
+      setBoxWidth(suggestion.suggestedWidth);
+      setPosHintText('Đã gợi ý vị trí ODO • Chạm vào ảnh nếu muốn chỉnh lại');
+    } else if (!userTouchedRef.current) {
+      setPosHintText('Chạm trực tiếp vào dãy số ODO trên ảnh để đặt khung 5:1');
+    }
+  }, []);
 
   const runOfflineOcr = useCallback(async (imgElement, currentCrop, currentRotation, currentInvert, currentHighContrast) => {
     setScanStatus('Đang xử lý ảnh offline...');
@@ -91,11 +156,12 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
     setEngineUsed('offline');
 
     if (!result.value) {
-      setErrorMsg('Chưa đọc được số rõ ràng. Hãy căn lại khung cắt vào sát hàng số ODO hoặc bật/tắt chế độ LCD nền tối rồi thử lại.');
+      setErrorMsg('Chưa đọc được số rõ ràng. Hãy chạm đúng dãy số ODO hoặc bật/tắt LCD nền tối rồi thử lại.');
     }
   }, []);
 
-  const runOcr = useCallback(async (imgElement, currentCrop, currentRotation, currentInvert, currentHighContrast, modeOverride) => {
+  const handleScanNow = useCallback(async (modeOverride) => {
+    const imgElement = imgRef.current;
     if (!imgElement || !imgElement.naturalWidth) return;
 
     const activeMode = modeOverride || scanMode;
@@ -105,16 +171,16 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
 
     try {
       if (activeMode === 'ai' && aiSupported && navigator.onLine) {
-        setScanStatus('Đang cắt vùng ODO & gửi Gemini AI...');
-        setScanProgress(35);
+        setScanStatus('Đang cắt khung 5:1 & gửi Gemini AI...');
+        setScanProgress(40);
 
-        const { dataUrl, base64, mimeType } = prepareOdoImageForAI(imgElement, currentCrop, {
-          rotation: currentRotation
+        const { dataUrl, base64, mimeType } = prepareOdoImageForAI(imgElement, cropBox, {
+          rotation
         });
         setProcessedPreview(dataUrl);
 
         try {
-          setScanProgress(70);
+          setScanProgress(75);
           const aiResult = await recognizeOdoWithAI(base64, mimeType);
           setOcrResult(aiResult.value);
           setCandidates(aiResult.candidates);
@@ -122,7 +188,7 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
           setEngineUsed('gemini');
 
           if (!aiResult.value) {
-            setErrorMsg('Gemini AI chưa thấy số ODO rõ trong khung cắt. Hãy căn lại khung vào sát hàng số ODO rồi bấm Quét lại.');
+            setErrorMsg('Gemini AI chưa thấy số ODO rõ trong khung. Hãy chạm vào đúng vị trí số rồi bấm Gửi lại.');
           }
           return;
         } catch (aiErr) {
@@ -134,7 +200,7 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
                 ? 'Worker chưa cấu hình GEMINI_API_KEY'
                 : 'Không kết nối được Gemini AI';
           setFallbackNotice(`${reason} — đã tự động chuyển sang OCR Offline trên máy.`);
-          await runOfflineOcr(imgElement, currentCrop, currentRotation, currentInvert, currentHighContrast);
+          await runOfflineOcr(imgElement, cropBox, rotation, invertLcd, highContrast);
           return;
         }
       }
@@ -143,7 +209,7 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
         setFallbackNotice('Đang ngoại tuyến — tự động dùng OCR Offline trên máy.');
       }
 
-      await runOfflineOcr(imgElement, currentCrop, currentRotation, currentInvert, currentHighContrast);
+      await runOfflineOcr(imgElement, cropBox, rotation, invertLcd, highContrast);
     } catch (err) {
       console.error('ODO OCR Error:', err);
       setErrorMsg('Lỗi nhận diện: ' + (err.message || 'Không thể chạy OCR'));
@@ -152,7 +218,7 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
       setScanStatus('');
       setScanProgress(0);
     }
-  }, [scanMode, aiSupported, runOfflineOcr]);
+  }, [scanMode, aiSupported, cropBox, rotation, invertLcd, highContrast, runOfflineOcr]);
 
   const handleFileSelect = (e) => {
     const file = e.target.files?.[0];
@@ -160,9 +226,12 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
 
     const reader = new FileReader();
     reader.onload = (ev) => {
+      userTouchedRef.current = false;
       setImageSrc(ev.target.result);
-      setCropBox(DEFAULT_CROP);
+      setCenter(DEFAULT_CENTER);
+      setBoxWidth(DEFAULT_BOX_WIDTH);
       setRotation(0);
+      setProcessedPreview(null);
       setOcrResult('');
       setCandidates([]);
       setConfidence(null);
@@ -175,37 +244,50 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
   };
 
   const handleImageLoaded = () => {
-    if (imgRef.current) {
-      runOcr(imgRef.current, cropBox, rotation, invertLcd, highContrast, scanMode);
-    }
+    if (!imgRef.current) return;
+    const nw = imgRef.current.naturalWidth || 4;
+    const nh = imgRef.current.naturalHeight || 3;
+    setImgDims({ w: nw, h: nh });
+    runAutoLocate(imgRef.current, 0);
   };
 
-  const handleModeSwitch = (nextMode) => {
-    setScanMode(nextMode);
-    if (imgRef.current) {
-      runOcr(imgRef.current, cropBox, rotation, invertLcd, highContrast, nextMode);
-    }
+  // Cập nhật tâm khung 5:1 theo vị trí chạm/kéo trực tiếp trên ảnh
+  const updateCenterFromPointer = (e) => {
+    const el = stageRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+
+    const cx = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    const cy = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
+    userTouchedRef.current = true;
+    setCenter({ cx, cy });
+    setPosHintText('Đã đặt khung 5:1 • Bấm nút bên dưới để đọc số');
   };
 
-  const handleRescan = () => {
-    if (imgRef.current) {
-      runOcr(imgRef.current, cropBox, rotation, invertLcd, highContrast, scanMode);
-    }
+  const handlePointerDown = (e) => {
+    if (isScanning) return;
+    isDraggingRef.current = true;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    updateCenterFromPointer(e);
+  };
+
+  const handlePointerMove = (e) => {
+    if (!isDraggingRef.current || isScanning) return;
+    updateCenterFromPointer(e);
+  };
+
+  const handlePointerUp = () => {
+    isDraggingRef.current = false;
   };
 
   const handleRotate = () => {
     const nextRot = (rotation + 90) % 360;
     setRotation(nextRot);
+    userTouchedRef.current = false;
+    setCenter(DEFAULT_CENTER);
     if (imgRef.current) {
-      runOcr(imgRef.current, cropBox, nextRot, invertLcd, highContrast, scanMode);
-    }
-  };
-
-  const handleToggleInvert = () => {
-    const nextInvert = !invertLcd;
-    setInvertLcd(nextInvert);
-    if (imgRef.current) {
-      runOcr(imgRef.current, cropBox, rotation, nextInvert, highContrast, 'offline');
+      runAutoLocate(imgRef.current, nextRot);
     }
   };
 
@@ -222,8 +304,8 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-[120] bg-black/85 backdrop-blur-sm flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto pt-6 sm:pt-4">
-      <div className="glass-card rounded-3xl w-full max-w-md p-5 space-y-4 animate-fade-in border-slate-700/80 shadow-2xl my-auto">
+    <div className="fixed inset-0 z-[120] bg-black/85 backdrop-blur-sm flex items-start sm:items-center justify-center p-3 sm:p-4 overflow-y-auto pt-4 sm:pt-4">
+      <div className="glass-card rounded-3xl w-full max-w-md p-5 space-y-3.5 animate-fade-in border-slate-700/80 shadow-2xl my-auto">
         {/* Header */}
         <div className="flex items-center justify-between pb-2 border-b border-slate-800">
           <div className="flex items-center gap-2">
@@ -232,8 +314,8 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
               <h3 className="text-base font-bold text-slate-100">Quét chỉ số ODO</h3>
               <p className="text-[10px] text-slate-400">
                 {scanMode === 'ai' && aiSupported
-                  ? 'AI Gemini đọc chuẩn màn hình LCD & đồng hồ cơ (chỉ gửi vùng cắt)'
-                  : 'Nhận diện 100% offline trên máy, không cần mạng'}
+                  ? 'Chạm vào dãy số ODO trên ảnh rồi bấm Gửi AI đọc'
+                  : 'Nhận diện 100% offline trên máy'}
               </p>
             </div>
           </div>
@@ -253,7 +335,7 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
             <button
               type="button"
               disabled={isScanning}
-              onClick={() => handleModeSwitch('ai')}
+              onClick={() => setScanMode('ai')}
               className={`py-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition ${
                 scanMode === 'ai'
                   ? 'bg-sky-500/20 text-sky-300 border border-sky-500/40 shadow-sm'
@@ -266,7 +348,7 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
             <button
               type="button"
               disabled={isScanning}
-              onClick={() => handleModeSwitch('offline')}
+              onClick={() => setScanMode('offline')}
               className={`py-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition ${
                 scanMode === 'offline'
                   ? 'bg-slate-800 text-slate-100 border border-slate-700 shadow-sm'
@@ -324,30 +406,60 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
             </div>
 
             <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-3 text-[11px] text-slate-400 space-y-1 leading-relaxed">
-              <p className="font-semibold text-slate-300">Mẹo để nhận diện chính xác hơn:</p>
-              <p>• Đặt dãy số ODO ở vùng giữa khung hình; app sẽ tự cắt đúng vùng số trước khi đọc.</p>
-              <p>• Khi mất mạng hoặc hết hạn mức miễn phí, app tự động chuyển sang nhận diện Offline.</p>
+              <p className="font-semibold text-slate-300">Thao tác cực nhanh trong 2 bước:</p>
+              <p>1. Chụp hoặc chọn ảnh — app tự gợi ý vị trí hoặc bạn <strong>chạm thẳng vào dãy số ODO</strong> để đặt khung 5:1.</p>
+              <p>2. Chỉnh to/nhỏ nếu cần rồi bấm nút <strong>Gửi AI đọc số ODO</strong>.</p>
             </div>
           </div>
         ) : (
-          /* Đã có ảnh -> Căn khung & Hiển thị kết quả */
-          <div className="space-y-3.5">
-            {/* Ảnh gốc + khung cắt trực quan */}
-            <div className="relative w-full bg-slate-950 rounded-2xl overflow-hidden border border-slate-800 flex items-center justify-center max-h-56">
-              <img
-                ref={imgRef}
-                src={imageSrc}
-                alt="Đồng hồ ODO"
-                onLoad={handleImageLoaded}
-                style={{ transform: `rotate(${rotation}deg)` }}
-                className="max-h-56 w-full object-contain select-none"
-              />
+          /* Đã có ảnh -> Chạm đặt khung 5:1 + 1 thanh slider kích thước + Nút Gửi to */
+          <div className="space-y-3">
+            {/* Trạng thái gợi ý vị trí */}
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="flex items-center gap-1.5 text-slate-300 truncate">
+                {isDetectingPos ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-sky-400 flex-shrink-0" />
+                ) : (
+                  <Crosshair className="w-3.5 h-3.5 text-brand-400 flex-shrink-0" />
+                )}
+                <span className="truncate">{posHintText || 'Chạm vào dãy số ODO trên ảnh để chọn vùng'}</span>
+              </span>
+              <button
+                type="button"
+                onClick={handleRotate}
+                disabled={isScanning}
+                className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center gap-1 text-[10px] font-semibold transition flex-shrink-0"
+                title="Xoay ảnh 90 độ"
+              >
+                <RotateCw className="w-3 h-3" />
+                Xoay
+              </button>
+            </div>
 
-              {/* Khung ngắm vùng ODO */}
-              {rotation === 0 && (
+            {/* Khung ảnh tương tác: Tap / Drag đặt trực tiếp ô chữ nhật tỉ lệ 5:1 */}
+            <div className="w-full bg-slate-950 rounded-2xl overflow-hidden border border-slate-800 flex items-center justify-center p-1">
+              <div
+                ref={stageRef}
+                onPointerDown={handlePointerDown}
+                onPointerMove={handlePointerMove}
+                onPointerUp={handlePointerUp}
+                onPointerCancel={handlePointerUp}
+                className="relative inline-block max-w-full cursor-crosshair touch-none select-none overflow-hidden rounded-xl"
+              >
+                <img
+                  ref={imgRef}
+                  src={imageSrc}
+                  alt="Đồng hồ ODO"
+                  onLoad={handleImageLoaded}
+                  draggable={false}
+                  style={{ transform: `rotate(${rotation}deg)` }}
+                  className="block max-h-60 max-w-full object-contain pointer-events-none select-none"
+                />
+
+                {/* Ô chữ nhật tỉ lệ 5:1 */}
                 <div
-                  className={`absolute pointer-events-none border-2 rounded-lg shadow-[0_0_0_9999px_rgba(0,0,0,0.55)] ${
-                    isRose ? 'border-rose-400' : 'border-brand-400'
+                  className={`absolute pointer-events-none border-2 rounded-lg shadow-[0_0_0_9999px_rgba(0,0,0,0.58)] transition-[width,height] duration-75 ${
+                    isRose ? 'border-rose-400' : 'border-lime-400'
                   }`}
                   style={{
                     left: `${cropBox.x * 100}%`,
@@ -355,103 +467,39 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
                     width: `${cropBox.width * 100}%`,
                     height: `${cropBox.height * 100}%`
                   }}
-                />
-              )}
-            </div>
-
-            {/* Thanh điều chỉnh khung cắt nhanh */}
-            <div className="bg-slate-900/70 border border-slate-800 rounded-2xl p-3 space-y-2">
-              <div className="flex items-center justify-between text-[11px] text-slate-400">
-                <span className="font-semibold text-slate-300">Căn khung vào sát hàng số ODO</span>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={handleRotate}
-                    disabled={isScanning}
-                    className="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center gap-1 text-[10px] font-semibold transition"
-                    title="Xoay ảnh 90 độ"
-                  >
-                    <RotateCw className="w-3 h-3" />
-                    Xoay
-                  </button>
-                  {scanMode === 'offline' && (
-                    <button
-                      type="button"
-                      onClick={handleToggleInvert}
-                      disabled={isScanning}
-                      className={`px-2 py-1 rounded-lg border flex items-center gap-1 text-[10px] font-semibold transition ${
-                        invertLcd
-                          ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
-                          : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
-                      }`}
-                      title="Đảo màu cho đồng hồ LCD chữ sáng trên nền tối"
-                    >
-                      <Contrast className="w-3 h-3" />
-                      LCD nền tối
-                    </button>
-                  )}
+                >
+                  {/* Nhãn tỉ lệ nhỏ góc trên */}
+                  <span className="absolute -top-5 left-1 text-[9px] font-bold px-1.5 py-0.5 rounded bg-black/75 text-lime-300 border border-lime-400/30">
+                    5:1
+                  </span>
+                  {/* Chấm tâm ngắm */}
+                  <span className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-1.5 h-1.5 rounded-full bg-lime-400/80" />
                 </div>
               </div>
+            </div>
 
-              <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[10px] text-slate-400">
-                <label className="flex flex-col gap-0.5">
-                  <span>Vị trí dọc ({Math.round(cropBox.y * 100)}%)</span>
-                  <input
-                    type="range"
-                    min="0"
-                    max={Math.max(0.05, 1 - cropBox.height).toFixed(2)}
-                    step="0.02"
-                    value={cropBox.y}
-                    onChange={(e) => setCropBox(prev => ({ ...prev, y: parseFloat(e.target.value) }))}
-                    className="accent-brand-500 h-1.5"
-                  />
-                </label>
-                <label className="flex flex-col gap-0.5">
-                  <span>Chiều cao khung ({Math.round(cropBox.height * 100)}%)</span>
-                  <input
-                    type="range"
-                    min="0.1"
-                    max="0.7"
-                    step="0.02"
-                    value={cropBox.height}
-                    onChange={(e) => {
-                      const h = parseFloat(e.target.value);
-                      setCropBox(prev => ({ ...prev, height: h, y: Math.min(prev.y, 1 - h) }));
-                    }}
-                    className="accent-brand-500 h-1.5"
-                  />
-                </label>
-                <label className="flex flex-col gap-0.5">
-                  <span>Vị trí ngang ({Math.round(cropBox.x * 100)}%)</span>
-                  <input
-                    type="range"
-                    min="0"
-                    max={Math.max(0.05, 1 - cropBox.width).toFixed(2)}
-                    step="0.02"
-                    value={cropBox.x}
-                    onChange={(e) => setCropBox(prev => ({ ...prev, x: parseFloat(e.target.value) }))}
-                    className="accent-brand-500 h-1.5"
-                  />
-                </label>
-                <label className="flex flex-col gap-0.5">
-                  <span>Chiều rộng khung ({Math.round(cropBox.width * 100)}%)</span>
-                  <input
-                    type="range"
-                    min="0.2"
-                    max="1"
-                    step="0.02"
-                    value={cropBox.width}
-                    onChange={(e) => {
-                      const w = parseFloat(e.target.value);
-                      setCropBox(prev => ({ ...prev, width: w, x: Math.min(prev.x, 1 - w) }));
-                    }}
-                    className="accent-brand-500 h-1.5"
-                  />
-                </label>
+            {/* 1 thanh slider duy nhất chỉnh kích thước ô chữ nhật 5:1 */}
+            <div className="bg-slate-900/70 border border-slate-800 rounded-2xl px-3.5 py-2.5 space-y-2">
+              <div className="flex items-center justify-between text-xs text-slate-300">
+                <span className="font-semibold">Cỡ khung chọn (5:1)</span>
+                <span className="font-mono text-[11px] text-lime-400 font-bold">{Math.round(boxWidth * 100)}%</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="text-[10px] text-slate-500 font-semibold">Nhỏ</span>
+                <input
+                  type="range"
+                  min="0.24"
+                  max="0.96"
+                  step="0.02"
+                  value={boxWidth}
+                  onChange={(e) => setBoxWidth(parseFloat(e.target.value))}
+                  className="flex-1 accent-lime-400 h-2 cursor-pointer"
+                />
+                <span className="text-[10px] text-slate-500 font-semibold">Lớn</span>
               </div>
 
-              <div className="flex items-center justify-between pt-1">
-                {scanMode === 'offline' ? (
+              {scanMode === 'offline' && (
+                <div className="flex items-center justify-between pt-1.5 border-t border-slate-800/80">
                   <label className="flex items-center gap-1.5 text-[10px] text-slate-400 cursor-pointer">
                     <input
                       type="checkbox"
@@ -459,52 +507,58 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
                       onChange={(e) => setHighContrast(e.target.checked)}
                       className="rounded bg-slate-900 border-slate-700 accent-brand-500"
                     />
-                    Tăng tương phản đen/trắng (Otsu)
+                    Tương phản Otsu
                   </label>
-                ) : (
-                  <span className="text-[10px] text-slate-500">Chỉ gửi vùng ảnh cắt nhỏ tới AI</span>
-                )}
-
-                <button
-                  type="button"
-                  onClick={handleRescan}
-                  disabled={isScanning}
-                  className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-100 text-xs font-semibold flex items-center gap-1.5 transition active:scale-95"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isScanning ? 'animate-spin' : ''}`} />
-                  Quét lại
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => setInvertLcd((v) => !v)}
+                    className={`px-2 py-1 rounded-lg border flex items-center gap-1 text-[10px] font-semibold transition ${
+                      invertLcd
+                        ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
+                        : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+                    }`}
+                  >
+                    <Contrast className="w-3 h-3" />
+                    LCD nền tối
+                  </button>
+                </div>
+              )}
             </div>
 
-            {/* Preview ảnh vùng cắt */}
+            {/* Nút Gửi / Quét TO và dễ bấm */}
+            <button
+              type="button"
+              onClick={() => handleScanNow()}
+              disabled={isScanning}
+              className="w-full btn-primary py-3.5 text-sm font-extrabold"
+            >
+              {isScanning ? (
+                <>
+                  <RefreshCw className="w-5 h-5 animate-spin" />
+                  <span>{scanStatus || 'Đang nhận diện...'} ({scanProgress}%)</span>
+                </>
+              ) : scanMode === 'ai' && aiSupported ? (
+                <>
+                  <Send className="w-4 h-4" />
+                  <span>Gửi AI đọc số ODO</span>
+                </>
+              ) : (
+                <>
+                  <ScanLine className="w-5 h-5" />
+                  <span>Quét số ODO (Offline)</span>
+                </>
+              )}
+            </button>
+
+            {/* Preview nhỏ vùng vừa gửi */}
             {processedPreview && (
               <div className="flex items-center gap-3 bg-slate-950/60 border border-slate-800/80 rounded-xl p-2">
-                <span className="text-[10px] text-slate-500 flex-shrink-0">Vùng cắt đọc:</span>
+                <span className="text-[10px] text-slate-500 flex-shrink-0">Vùng vừa gửi:</span>
                 <img
                   src={processedPreview}
-                  alt="Vùng ODO đã xử lý"
-                  className="h-9 max-w-[200px] object-contain rounded border border-slate-800 bg-slate-900"
+                  alt="Vùng ODO vừa gửi"
+                  className="h-8 max-w-[210px] object-contain rounded border border-slate-800 bg-slate-900"
                 />
-              </div>
-            )}
-
-            {/* Thanh tiến trình OCR */}
-            {isScanning && (
-              <div className="bg-sky-500/10 border border-sky-500/20 rounded-xl p-3 space-y-1.5">
-                <div className="flex items-center justify-between text-xs text-sky-300">
-                  <span className="flex items-center gap-1.5 font-medium">
-                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    {scanStatus || 'Đang nhận diện...'}
-                  </span>
-                  <span className="font-mono text-[11px]">{scanProgress}%</span>
-                </div>
-                <div className="w-full bg-slate-900 h-1.5 rounded-full overflow-hidden">
-                  <div
-                    className="bg-sky-400 h-full transition-all duration-200"
-                    style={{ width: `${scanProgress}%` }}
-                  />
-                </div>
               </div>
             )}
 
@@ -549,8 +603,8 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
                 inputMode="numeric"
                 value={ocrResult}
                 onChange={(e) => setOcrResult(e.target.value)}
-                placeholder="Nhập hoặc quét chỉ số ODO..."
-                className="glass-input w-full text-center text-lg font-bold tracking-widest font-mono"
+                placeholder="Bấm Gửi để đọc số hoặc nhập nhanh..."
+                className="glass-input w-full text-center text-lg font-bold tracking-widest num-tabular"
               />
 
               {candidates.length > 1 && (
@@ -579,7 +633,7 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
               <button
                 type="button"
                 onClick={resetState}
-                className="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition active:scale-95"
+                className="btn-secondary w-full text-xs"
               >
                 Chụp / Chọn lại
               </button>
@@ -587,11 +641,7 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
                 type="button"
                 onClick={handleConfirm}
                 disabled={isScanning || !ocrResult}
-                className={`py-2.5 px-3 rounded-xl text-white text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-95 disabled:opacity-50 ${
-                  isRose
-                    ? 'bg-gradient-to-r from-rose-500 to-orange-600 hover:from-rose-600 hover:to-orange-700'
-                    : 'bg-gradient-to-r from-brand-500 to-emerald-600 hover:from-brand-600 hover:to-emerald-700'
-                }`}
+                className={`w-full text-xs ${isRose ? 'btn-expense' : 'btn-primary'}`}
               >
                 <Check className="w-4 h-4" />
                 Áp dụng ODO

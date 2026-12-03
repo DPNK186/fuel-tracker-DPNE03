@@ -310,6 +310,93 @@ function parseOdoCandidates(rawText) {
 }
 
 /**
+ * Gợi ý nhanh vị trí vùng số ODO trên ảnh bằng Tesseract offline (dùng ảnh thu nhỏ để chạy nhanh)
+ * Trả về { cx, cy, suggestedWidth } theo tỷ lệ 0..1 hoặc null nếu không tìm thấy vùng số rõ ràng
+ */
+export async function detectOdoCenterOffline(img, options = {}) {
+  const { rotation = 0 } = options;
+  if (!img || !img.naturalWidth) return null;
+
+  try {
+    const isQuarterTurn = rotation === 90 || rotation === 270;
+    const rotWidth = isQuarterTurn ? img.naturalHeight : img.naturalWidth;
+    const rotHeight = isQuarterTurn ? img.naturalWidth : img.naturalHeight;
+
+    const MAX_DETECT_W = 480;
+    const scale = rotWidth > MAX_DETECT_W ? MAX_DETECT_W / rotWidth : 1;
+    const w = Math.max(120, Math.round(rotWidth * scale));
+    const h = Math.max(120, Math.round(rotHeight * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+
+    ctx.translate(w / 2, h / 2);
+    ctx.rotate((rotation * Math.PI) / 180);
+    ctx.drawImage(
+      img,
+      (-img.naturalWidth * scale) / 2,
+      (-img.naturalHeight * scale) / 2,
+      img.naturalWidth * scale,
+      img.naturalHeight * scale
+    );
+
+    const { PSM } = await import('tesseract.js');
+    const worker = await getOcrWorker();
+
+    let bestBox = null;
+    try {
+      await worker.setParameters({
+        tessedit_char_whitelist: '0123456789',
+        tessedit_pageseg_mode: PSM.SPARSE_TEXT
+      });
+
+      const { data } = await worker.recognize(canvas);
+      const words = Array.isArray(data?.words) ? data.words : [];
+
+      let bestScore = -1;
+      for (const word of words) {
+        const digits = (word.text || '').replace(/[^0-9]/g, '');
+        if (digits.length < 3 || digits.length > 7) continue;
+
+        const bbox = word.bbox;
+        if (!bbox) continue;
+        const bw = bbox.x1 - bbox.x0;
+        const bh = bbox.y1 - bbox.y0;
+        if (bw <= 8 || bh <= 6) continue;
+
+        // Ưu tiên chuỗi 4-6 chữ số, confidence tốt và nằm gần khu vực trung tâm ảnh
+        const lengthBonus = digits.length >= 4 && digits.length <= 6 ? 40 : 15;
+        const confScore = Number(word.confidence) || 0;
+        const sizeScore = Math.min(30, (bw / w) * 80);
+        const totalScore = lengthBonus + confScore + sizeScore;
+
+        if (totalScore > bestScore) {
+          bestScore = totalScore;
+          bestBox = {
+            cx: Math.min(0.92, Math.max(0.08, (bbox.x0 + bbox.x1) / 2 / w)),
+            cy: Math.min(0.92, Math.max(0.08, (bbox.y0 + bbox.y1) / 2 / h)),
+            suggestedWidth: Math.min(0.85, Math.max(0.38, (bw / w) * 1.6))
+          };
+        }
+      }
+    } finally {
+      // Khôi phục lại chế độ SINGLE_LINE cho các lần OCR cắt vùng chính xác
+      await worker.setParameters({
+        tessedit_char_whitelist: '0123456789',
+        tessedit_pageseg_mode: PSM.SINGLE_LINE
+      });
+    }
+
+    return bestBox;
+  } catch (err) {
+    console.warn('Offline ODO position detect skipped:', err);
+    return null;
+  }
+}
+
+/**
  * Chạy nhận diện ODO offline từ canvas đã tiền xử lý
  */
 export async function recognizeOdoFromCanvas(canvas, onProgress) {

@@ -1,19 +1,62 @@
-@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  /* Surface Hierarchy (Tonal Layering — nhẹ GPU, rõ ranh giới) */
+  --bg-canvas: #0b0f19;
+  --bg-surface: #111827;
+  --bg-surface-elevated: #182235;
+  --bg-input: #0d1322;
+
+  /* Borders */
+  --border-subtle: #1e293b;
+  --border-strong: #334155;
+
+  /* Text (WCAG AA/AAA trên --bg-surface #111827) */
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+
+  /* Brand & Semantic Accents */
+  --brand-primary: #a3e635;
+  --brand-primary-hover: #bef264;
+  --on-brand: #020617;
+  --semantic-expense: #fb7185;
+  --semantic-expense-hover: #fda4af;
+  --semantic-info: #38bdf8;
+  --semantic-warning: #fbbf24;
+  --semantic-danger: #f43f5e;
+}
+
 @layer base {
+  html {
+    color-scheme: dark;
+  }
+
   body {
-    font-family: 'Outfit', sans-serif;
-    background-color: #0b0f19;
-    @apply text-slate-100 antialiased min-h-screen select-none overflow-x-hidden;
-    /* Tối ưu cảm ứng cuộn mượt mà trên mobile */
+    font-family: 'Outfit', system-ui, -apple-system, sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    caret-color: var(--brand-primary);
+    @apply antialiased min-h-screen select-none overflow-x-hidden;
     -webkit-overflow-scrolling: touch;
   }
 
-  /* Ẩn thanh cuộn mặc định nhưng vẫn cuộn được */
+  ::selection {
+    background-color: rgba(163, 230, 53, 0.25);
+    color: #f8fafc;
+  }
+
+  /* Focus ring rõ ràng khi điều hướng bàn phím */
+  :focus-visible {
+    outline: 2px solid var(--brand-primary);
+    outline-offset: 2px;
+  }
+
+  /* Scrollbar tinh tế đồng bộ bảng màu */
   ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
@@ -22,45 +65,89 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: rgba(255, 255, 255, 0.1);
+    background: rgba(148, 163, 184, 0.22);
     border-radius: 999px;
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: rgba(255, 255, 255, 0.2);
+    background: rgba(163, 230, 53, 0.45);
   }
 }
 
-/* Các tiện ích UI cao cấp */
-.glass-card {
-  background: rgba(22, 28, 45, 0.6);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.05);
-  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
-}
+@layer components {
+  /* Tương thích ngược .glass-card -> chuyển sang tonal surface phẳng, viền rõ, nhẹ GPU */
+  .glass-card,
+  .surface-card {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    box-shadow: 0 10px 28px -12px rgba(2, 6, 23, 0.65);
+  }
 
-.glass-input {
-  background: rgba(13, 17, 28, 0.8);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  @apply rounded-xl px-4 py-3 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 transition-all duration-200;
+  /* Ô nhập liệu chuẩn mobile (16px trên mobile tránh iOS auto-zoom, min-h 46px) */
+  .glass-input,
+  .field-input {
+    background-color: var(--bg-input);
+    border: 1px solid var(--border-subtle);
+    @apply rounded-xl min-h-[46px] px-3.5 py-2.5 text-base sm:text-sm text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-400/20 transition-colors duration-150;
+  }
+
+  /* CTA chính (Lime #a3e635 + chữ tối #020617 -> 13.5:1 AAA) */
+  .btn-primary {
+    @apply min-h-[48px] px-4 py-3 rounded-2xl bg-brand-400 hover:bg-brand-300 disabled:opacity-50 text-slate-950 font-bold text-sm shadow-lg shadow-brand-400/15 active:scale-[0.98] transition-all duration-150 inline-flex items-center justify-center gap-2;
+  }
+
+  /* CTA Chi phí (Rose #fb7185 + chữ tối #020617 -> 6.9:1 AA+) */
+  .btn-expense {
+    @apply min-h-[48px] px-4 py-3 rounded-2xl bg-rose-400 hover:bg-rose-300 disabled:opacity-50 text-slate-950 font-bold text-sm shadow-lg shadow-rose-400/15 active:scale-[0.98] transition-all duration-150 inline-flex items-center justify-center gap-2;
+  }
+
+  /* Nút phụ */
+  .btn-secondary {
+    background-color: var(--bg-surface-elevated);
+    border: 1px solid var(--border-strong);
+    @apply min-h-[44px] px-4 py-2.5 rounded-xl hover:bg-slate-700 disabled:opacity-50 text-slate-100 font-semibold text-sm active:scale-[0.98] transition-all duration-150 inline-flex items-center justify-center gap-2;
+  }
+
+  /* Nút icon đạt chuẩn chạm mobile 44x44px */
+  .btn-icon {
+    @apply inline-flex items-center justify-center min-h-[44px] min-w-[44px] rounded-xl text-slate-300 hover:bg-slate-800 hover:text-white active:scale-95 transition-colors duration-150;
+  }
+
+  /* Bắt buộc cho mọi chỉ số đo lường (KPI, ODO, tiền VND, km/L, %) */
+  .num-tabular {
+    font-variant-numeric: tabular-nums lining-nums;
+  }
 }
 
 .tab-bar-safe {
-  padding-bottom: env(safe-area-inset-bottom, 16px);
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 8px);
 }
 
-/* Hiệu ứng chuyển động mượt */
+/* Hiệu ứng xuất hiện nhẹ */
 .animate-fade-in {
-  animation: fadeIn 0.3s ease-out forwards;
+  animation: fadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @keyframes fadeIn {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(6px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+/* Tôn trọng tùy chọn giảm chuyển động của hệ điều hành (WCAG 2.3.3) */
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in,
+  .animate-pulse {
+    animation: none !important;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

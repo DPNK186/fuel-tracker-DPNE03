@@ -163,7 +163,8 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
                 setExpandForm(false);
                 setEditingId(null);
               }}
-              className="p-1.5 hover:bg-slate-900 rounded-lg text-slate-400 hover:text-slate-200 transition"
+              aria-label="Đóng biểu mẫu chi phí"
+              className="btn-icon"
               title="Đóng form"
             >
               <X className="w-5 h-5" />
@@ -329,7 +330,7 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
 
             <button
               type="submit"
-              className="w-full mt-2 bg-gradient-to-r from-rose-500 to-orange-600 hover:from-rose-600 hover:to-orange-700 text-white font-semibold py-3 px-4 rounded-xl shadow-lg shadow-rose-500/20 active:scale-95 transition-all duration-150 flex items-center justify-center gap-2"
+              className="w-full mt-2 btn-expense"
             >
               <PlusCircle className="w-5 h-5" />
               {editingId ? 'Lưu thay đổi' : 'Ghi nhận chi phí'}
@@ -339,8 +340,9 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
       ) : (
         /* Nút thêm mới */
         <button
+          type="button"
           onClick={() => setExpandForm(true)}
-          className="w-full bg-gradient-to-r from-rose-500 to-orange-600 hover:from-rose-600 hover:to-orange-700 text-white font-bold py-3 px-4 rounded-2xl shadow-lg shadow-rose-500/20 flex items-center justify-center gap-2 active:scale-95 transition-all duration-100 animate-fade-in"
+          className="w-full btn-expense animate-fade-in"
         >
           <PlusCircle className="w-5 h-5" />
           Thêm chi phí xe mới
@@ -348,62 +350,68 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
       )}
 
       {/* Expense History List */}
-      <div className="glass-card rounded-3xl p-6 animate-fade-in" style={{ animationDelay: '0.05s' }}>
-        <h3 className="text-lg font-bold mb-4">Chi phí khác</h3>
+      <div className="surface-card rounded-3xl p-5 animate-fade-in">
+        <h3 className="text-lg font-bold mb-4 text-slate-100">Chi phí khác</h3>
         <div className="space-y-3">
           {activeExpenses.length === 0 ? (
-            <p className="text-sm text-slate-500 text-center py-6">Chưa có chi phí nào của xe này được ghi lại</p>
+            <p className="text-sm text-slate-400 text-center py-6">Chưa có chi phí nào của xe này được ghi lại</p>
           ) : (
             activeExpenses.map((log) => (
               <div
                 key={log.id}
-                className="bg-slate-900/60 border border-slate-800 rounded-2xl p-4 flex justify-between items-center hover:border-slate-700 transition"
+                className="bg-surface-input border border-slate-800 rounded-2xl p-4 flex justify-between items-center hover:border-slate-700 transition"
               >
                 <div className="flex-1 min-w-0 pr-2">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="bg-rose-950/40 text-rose-400 border border-rose-900/30 font-medium px-2 py-0.5 rounded-lg text-xs">
+                    <span className="bg-rose-400/15 text-rose-300 border border-rose-400/25 font-semibold px-2.5 py-0.5 rounded-lg text-xs">
                       {log.category}
                     </span>
-                    <span className="font-semibold text-slate-100 text-sm">
+                    <span className="font-bold text-slate-100 text-sm num-tabular">
                       {log.amount.toLocaleString('vi-VN')} VND
                     </span>
                   </div>
-                  <div className="text-xs text-slate-400 mt-1.5 flex gap-3">
+                  <div className="text-xs text-slate-300 mt-1.5 flex gap-3 num-tabular">
                     <span>{formatDateToDisplay(log.date)}</span>
                     {log.odometer && <span>• ODO: {log.odometer.toLocaleString('vi-VN')} km</span>}
                   </div>
                   {log.notes && (
-                    <p className="text-xs italic text-slate-500 mt-1 bg-slate-950/40 p-1.5 px-2 rounded-md truncate">
+                    <p className="text-xs italic text-slate-400 mt-1.5 bg-slate-900/70 p-2 rounded-lg truncate">
                       {log.notes}
                     </p>
                   )}
                 </div>
 
-                <div className="flex items-center gap-2 flex-shrink-0">
+                <div className="flex items-center gap-1.5 flex-shrink-0">
                   {log.image && (
                     <button
+                      type="button"
                       onClick={() => setZoomedImage(log.image)}
-                      className="w-12 h-12 rounded-lg overflow-hidden border border-slate-800 bg-slate-950 flex items-center justify-center hover:opacity-85 transition cursor-zoom-in"
+                      aria-label="Xem ảnh hóa đơn phóng to"
+                      className="w-12 h-12 rounded-xl overflow-hidden border border-slate-700 bg-slate-950 flex items-center justify-center hover:opacity-85 transition cursor-zoom-in"
                       title="Xem ảnh hóa đơn"
                     >
                       <img src={log.image} alt="Hóa đơn" className="w-full h-full object-cover" />
                     </button>
                   )}
 
-                  <div className="flex flex-col gap-1">
+                  <div className="flex flex-col sm:flex-row gap-1">
                     <button
+                      type="button"
                       onClick={() => handleEdit(log)}
-                      className="p-1.5 hover:bg-slate-800 rounded-lg text-slate-400 hover:text-sky-400 transition"
+                      aria-label="Sửa khoản chi phí"
+                      className="btn-icon hover:text-sky-400"
                       title="Sửa"
                     >
-                      <Edit2 className="w-3.5 h-3.5" />
+                      <Edit2 className="w-4 h-4" />
                     </button>
                     <button
+                      type="button"
                       onClick={() => handleDelete(log.id)}
-                      className="p-1.5 hover:bg-slate-800 rounded-lg text-slate-400 hover:text-rose-500 transition"
+                      aria-label="Xóa khoản chi phí"
+                      className="btn-icon hover:text-rose-400"
                       title="Xóa"
                     >
-                      <Trash2 className="w-3.5 h-3.5" />
+                      <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
                 </div>

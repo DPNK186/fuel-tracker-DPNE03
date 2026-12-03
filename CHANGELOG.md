@@ -2,6 +2,23 @@
 
 Tất cả các thay đổi quan trọng của dự án sẽ được ghi nhận tại đây.
 
+## 🚀 [1.3.6] - 2026-12-03
+
+### Added & Improved (UX Quét ODO, Nhận diện Thương hiệu & Design System)
+
+- **Cải tiến mạnh UX Quét ODO (`OdoScannerModal.jsx`, `odoOcr.js`):**
+  - Bỏ 4 thanh slider rườm rà, thay bằng **chạm/kéo trực tiếp lên ảnh** để đặt nhanh ô chữ nhật tỉ lệ cố định **5:1** (`touch-none`, có nhãn `5:1` và tâm ngắm).
+  - Tích hợp `detectOdoCenterOffline()` dùng OCR offline trên ảnh thu nhỏ để tự động gợi ý vị trí tâm dãy số ODO ngay khi nạp ảnh.
+  - Chỉ giữ **1 thanh slider duy nhất** chỉnh kích thước khung 5:1 và nâng cấp nút **Gửi AI đọc số ODO** to, nổi bật dễ bấm trên điện thoại.
+- **Bộ Logo & Icon PWA mới (*Fuel Gauge Drop* — Lime Green `#a3e635` trên `#0f172a`):**
+  - Thiết kế mới logo SVG hình học tối giản (giọt nhiên liệu + đồng hồ đo không gian âm) lưu tại `src/assets/logo.svg`.
+  - Xuất trọn bộ icon sắc nét ở mọi kích thước: `public/favicon.svg`, `public/favicon-32.png`, `public/favicon.ico`, `public/icon-128.png`, `public/icon-192.png`, `public/icon-512.png` (chuẩn PWA maskable) và cập nhật `index.html`, `vite.config.js`.
+- **Chuẩn hóa Hệ thống Design Tokens & Nâng cấp Giao diện WCAG AA/AAA (`docs/DESIGN.md`):**
+  - Lập tài liệu hệ thống thiết kế `docs/DESIGN.md` kèm báo cáo kiểm toán giao diện.
+  - Đồng bộ toàn bộ màu nhấn `brand` sang **Lime Green (`#a3e635`)** kết hợp chữ tối `#020617` trên CTA chính (tương phản **13.5:1 AAA**), phân tầng nền tối qua CSS variables (`--bg-canvas`, `--bg-surface`, `--bg-surface-elevated`, `--bg-input`).
+  - Áp dụng `.num-tabular` (`tabular-nums lining-nums`) cho toàn bộ KPI, ODO, VND và `km/L`; nâng chữ phụ đạt chuẩn WCAG AA (`text-slate-400`); chuẩn hóa vùng chạm tối thiểu `44×44px` + `aria-label` và hỗ trợ `@media (prefers-reduced-motion: reduce)`.
+  - Sửa các class Tailwind không hợp lệ (`text-md`, `w-5.5`, `bg-slate-750`, `active:scale-98`), sửa chuỗi markdown thô trên banner iOS và thay thế emoji bằng icon `lucide-react` đồng bộ.
+
 ## 🚀 [1.3.5] - 2026-12-02
 
 ### Added (Tính năng mới & Bảo mật AI)

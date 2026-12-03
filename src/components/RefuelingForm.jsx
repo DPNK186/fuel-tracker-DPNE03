@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
-import { Fuel, Calendar, Compass, Coins, PlusCircle, Trash2, Edit2, TrendingUp, X, AlertTriangle, ScanLine } from 'lucide-react';
+import { Fuel, Calendar, Compass, Coins, PlusCircle, Trash2, Edit2, TrendingUp, X, AlertTriangle, ScanLine, Lightbulb } from 'lucide-react';
 import OdoScannerModal from './OdoScannerModal';
 
 // Chuẩn hóa số thập phân: đổi dấu phẩy thành dấu chấm và chỉ cho phép tối đa 1 dấu chấm
@@ -389,7 +389,8 @@ export default function RefuelingForm({ currentVehicleId, expandForm, setExpandF
                 setEditingId(null);
                 editOrderRef.current = [];
               }}
-              className="p-1.5 hover:bg-slate-900 rounded-lg text-slate-400 hover:text-slate-200 transition"
+              aria-label="Đóng biểu mẫu đổ xăng"
+              className="btn-icon"
               title="Đóng form"
             >
               <X className="w-5 h-5" />
@@ -521,8 +522,8 @@ export default function RefuelingForm({ currentVehicleId, expandForm, setExpandF
             </div>
 
             {/* Dòng gợi ý trực quan tính năng tự động tính toán linh hoạt */}
-            <p className="text-[11px] text-brand-400/90 bg-brand-500/5 border border-brand-500/10 rounded-xl px-3 py-2 flex items-center gap-1.5 animate-fade-in">
-              <span className="text-amber-400">💡</span>
+            <p className="text-xs text-brand-300 bg-brand-400/10 border border-brand-400/20 rounded-xl px-3 py-2 flex items-center gap-2">
+              <Lightbulb className="w-4 h-4 text-brand-400 flex-shrink-0" />
               <span>Mẹo: Nhập 2 trường bất kỳ, hệ thống sẽ tự động tính trường còn lại.</span>
             </p>
 
@@ -565,7 +566,7 @@ export default function RefuelingForm({ currentVehicleId, expandForm, setExpandF
             {/* Nút gửi form */}
             <button
               type="submit"
-              className="w-full mt-2 bg-gradient-to-r from-brand-500 to-emerald-600 hover:from-brand-600 hover:to-emerald-700 text-white font-semibold py-3 px-4 rounded-xl shadow-lg shadow-brand-500/20 active:scale-95 transition-all duration-150 flex items-center justify-center gap-2"
+              className="w-full mt-2 btn-primary"
             >
               <PlusCircle className="w-5 h-5" />
               {editingId ? 'Lưu thay đổi' : 'Ghi nhận đổ xăng'}
@@ -575,8 +576,9 @@ export default function RefuelingForm({ currentVehicleId, expandForm, setExpandF
       ) : (
         /* Nút thêm mới */
         <button
+          type="button"
           onClick={() => setExpandForm(true)}
-          className="w-full bg-gradient-to-r from-brand-500 to-emerald-600 hover:from-brand-600 hover:to-emerald-700 text-white font-bold py-3 px-4 rounded-2xl shadow-lg shadow-brand-500/20 flex items-center justify-center gap-2 active:scale-95 transition-all duration-100 animate-fade-in"
+          className="w-full btn-primary animate-fade-in"
         >
           <PlusCircle className="w-5 h-5" />
           Thêm lần đổ xăng mới
@@ -584,35 +586,35 @@ export default function RefuelingForm({ currentVehicleId, expandForm, setExpandF
       )}
 
       {/* History List Card */}
-      <div className="glass-card rounded-3xl p-6 animate-fade-in" style={{ animationDelay: '0.05s' }}>
-        <h3 className="text-lg font-bold mb-4">Lịch sử đổ xăng</h3>
+      <div className="surface-card rounded-3xl p-5 animate-fade-in">
+        <h3 className="text-lg font-bold mb-4 text-slate-100">Lịch sử đổ xăng</h3>
         <div className="space-y-3">
           {processedRefuelings.length === 0 ? (
-            <p className="text-sm text-slate-500 text-center py-6">Chưa có lịch sử đổ xăng nào của xe này</p>
+            <p className="text-sm text-slate-400 text-center py-6">Chưa có lịch sử đổ xăng nào của xe này</p>
           ) : (
             processedRefuelings.map((log) => (
               <div
                 key={log.id}
                 className={`border rounded-2xl p-4 flex justify-between items-center transition ${
                   log.hasWarning 
-                    ? 'bg-amber-500/[0.03] border-amber-500/30 hover:border-amber-500/50' 
-                    : 'bg-slate-900/60 border-slate-800 hover:border-slate-700'
+                    ? 'bg-amber-500/[0.06] border-amber-400/35 hover:border-amber-400/55' 
+                    : 'bg-surface-input border-slate-800 hover:border-slate-700'
                 }`}
               >
                 <div className="flex-1 min-w-0 pr-2">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-semibold text-brand-400 text-sm">
+                    <span className="font-bold text-brand-400 text-sm num-tabular">
                       {log.totalCost.toLocaleString('vi-VN')} VND
                     </span>
-                    <span className="text-xs text-slate-500">•</span>
-                    <span className="text-xs text-slate-400">{formatDateToDisplay(log.date)}</span>
+                    <span className="text-xs text-slate-400">•</span>
+                    <span className="text-xs text-slate-300 num-tabular">{formatDateToDisplay(log.date)}</span>
                     
                     {log.fullTank !== false ? (
-                      <span className="flex items-center gap-0.5 text-[9px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-1.5 py-0.5 rounded-md font-semibold">
+                      <span className="flex items-center gap-0.5 text-[11px] bg-brand-400/15 text-brand-300 border border-brand-400/25 px-2 py-0.5 rounded-md font-semibold">
                         Đầy bình
                       </span>
                     ) : (
-                      <span className="flex items-center gap-0.5 text-[9px] bg-amber-500/10 text-amber-400 border border-amber-500/20 px-1.5 py-0.5 rounded-md font-semibold">
+                      <span className="flex items-center gap-0.5 text-[11px] bg-amber-400/15 text-amber-300 border border-amber-400/25 px-2 py-0.5 rounded-md font-semibold">
                         Không đầy
                       </span>
                     )}
@@ -620,51 +622,56 @@ export default function RefuelingForm({ currentVehicleId, expandForm, setExpandF
                     {/* Dấu chấm than cảnh báo màu cam nếu có bất thường */}
                     {log.hasWarning && (
                       <span 
-                        className="flex items-center gap-1 text-[9px] bg-amber-500/20 text-amber-500 border border-amber-500/30 px-1.5 py-0.5 rounded-md font-bold cursor-help"
+                        className="flex items-center gap-1 text-[11px] bg-amber-400/20 text-amber-300 border border-amber-400/35 px-2 py-0.5 rounded-md font-bold cursor-help"
                         title={log.warningReason}
                       >
-                        <AlertTriangle className="w-2.5 h-2.5" />
+                        <AlertTriangle className="w-3 h-3" />
                         Cảnh báo
                       </span>
                     )}
                   </div>
 
-                  <div className="text-xs text-slate-300 mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
+                  <div className="text-xs text-slate-300 mt-1.5 flex flex-wrap gap-x-3 gap-y-1 num-tabular">
                     <span>ODO: {log.odometer.toLocaleString('vi-VN')} km</span>
                     <span>Lượng: {log.liters} L ({log.fuelType || 'E10 Ron 95'})</span>
                     {log.pricePerLiter > 0 && <span>Đơn giá: {log.pricePerLiter.toLocaleString('vi-VN')} đ/L</span>}
                   </div>
                   {log.efficiency && (
-                    <div className="flex items-center gap-1 text-[11px] font-semibold text-emerald-400 mt-1 bg-emerald-950/20 px-2 py-1 rounded-lg w-max border border-emerald-900/30">
-                      <TrendingUp className="w-3.5 h-3.5" />
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-brand-300 mt-1.5 bg-brand-400/10 px-2.5 py-1 rounded-lg w-max border border-brand-400/25 num-tabular">
+                      <TrendingUp className="w-3.5 h-3.5 text-brand-400" />
                       <span>Trung bình: {log.efficiency} km/L</span>
                     </div>
                   )}
                   {log.notes && (
-                    <p className="text-xs italic text-slate-500 mt-1 bg-slate-950/40 p-1.5 px-2 rounded-md">
+                    <p className="text-xs italic text-slate-400 mt-1.5 bg-slate-900/70 p-2 rounded-lg">
                       {log.notes}
                     </p>
                   )}
 
                   {/* Hiển thị chi tiết lý do cảnh báo dưới dòng lịch sử */}
                   {log.hasWarning && log.warningReason && (
-                    <p className="text-[10px] text-amber-500 bg-amber-500/[0.04] border border-amber-500/10 p-1.5 px-2 rounded-lg mt-1.5 leading-relaxed">
-                      ⚠️ <strong>Lưu ý:</strong> {log.warningReason}
+                    <p className="text-xs text-amber-300 bg-amber-500/10 border border-amber-400/20 p-2 rounded-lg mt-1.5 leading-relaxed flex items-start gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0 mt-0.5" />
+                      <span><strong>Lưu ý:</strong> {log.warningReason}</span>
                     </p>
                   )}
                 </div>
 
-                <div className="flex gap-2 ml-4 flex-shrink-0">
+                <div className="flex flex-col sm:flex-row gap-1 ml-2 flex-shrink-0">
                   <button
+                    type="button"
                     onClick={() => handleEdit(log)}
-                    className="p-2 hover:bg-slate-800 rounded-lg text-slate-400 hover:text-sky-400 transition"
+                    aria-label="Sửa bản ghi đổ xăng"
+                    className="btn-icon hover:text-sky-400"
                     title="Sửa"
                   >
                     <Edit2 className="w-4 h-4" />
                   </button>
                   <button
+                    type="button"
                     onClick={() => handleDelete(log.id)}
-                    className="p-2 hover:bg-slate-800 rounded-lg text-slate-400 hover:text-rose-500 transition"
+                    aria-label="Xóa bản ghi đổ xăng"
+                    className="btn-icon hover:text-rose-400"
                     title="Xóa"
                   >
                     <Trash2 className="w-4 h-4" />

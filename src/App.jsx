@@ -20,7 +20,9 @@ import {
   Check,
   AlertCircle,
   Sparkles,
-  ArrowLeft
+  ArrowLeft,
+  Smartphone,
+  Share
 } from 'lucide-react';
 import { searchVehicles, QUICK_POPULAR_VEHICLES } from './data/popularVehicles';
 
@@ -467,57 +469,58 @@ export default function App() {
   }, [vehicles, currentVehicleId]);
 
   return (
-    <div className="min-h-screen bg-slate-950 flex flex-col w-full max-w-md sm:max-w-xl md:max-w-2xl mx-auto relative shadow-2xl border-x border-slate-900 transition-all duration-300">
+    <div className="min-h-screen bg-surface-canvas flex flex-col w-full max-w-md sm:max-w-xl md:max-w-2xl mx-auto relative border-x border-slate-800/80 transition-all duration-300">
       {/* Top Header */}
-      <header className="sticky top-0 z-50 bg-slate-900 px-5 py-3.5 flex items-center justify-between border-b border-slate-800 rounded-b-2xl transition-all duration-300">
+      <header className="sticky top-0 z-50 bg-slate-950/90 backdrop-blur-md px-4 py-3 flex items-center justify-between border-b border-slate-800 transition-all duration-300">
         <div className="flex items-center gap-2.5">
           <img 
             src="/fuel-tracker-DPNE03/icon-128.png" 
-            alt="Xăng Xe Logo" 
-            className="w-8 h-8 rounded-xl object-cover border border-brand-500/20"
+            alt="Logo Xăng Xe" 
+            className="w-9 h-9 rounded-xl object-cover border border-brand-400/25"
           />
           <div>
-            <h1 className="text-md font-extrabold tracking-tight text-white leading-none">Xăng Xe</h1>
-            <span className="text-[10px] text-slate-400 font-semibold">By ĐPNE03</span>
+            <h1 className="text-base font-bold tracking-tight text-slate-50 leading-tight">Xăng Xe</h1>
+            <span className="text-[11px] text-slate-400 font-medium block leading-tight">By ĐPNE03</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           {/* Online/Offline Status / Sync Status */}
           <button
             type="button"
             onClick={() => setActiveTab('sync')}
-            className="transition-all duration-300 active:scale-95 text-right shrink-0"
+            aria-label="Mở tab Đồng bộ Google Drive"
+            className="min-h-[44px] flex items-center transition-all duration-200 active:scale-95 text-right shrink-0"
             title="Nhấp để chuyển sang tab Đồng bộ"
           >
             {syncState === 'syncing' ? (
-              <span className="flex flex-col items-end text-amber-400 bg-amber-500/10 px-2.5 py-1 rounded-xl border border-amber-500/20 animate-pulse whitespace-nowrap">
-                <span className="flex items-center gap-1 text-[10px] font-bold leading-tight">
-                  <RefreshCw className="w-3 h-3 animate-spin text-amber-400" />
-                  Syncing...
+              <span className="flex flex-col items-end text-amber-300 bg-amber-500/15 px-2.5 py-1 rounded-xl border border-amber-400/30 whitespace-nowrap">
+                <span className="flex items-center gap-1 text-[11px] font-bold leading-tight">
+                  <RefreshCw className="w-3 h-3 animate-spin text-amber-300" />
+                  Đang sync
                 </span>
-                <span className="text-[9px] font-semibold text-amber-400/80 leading-tight">
+                <span className="text-[11px] font-medium text-amber-200/90 leading-tight">
                   Đang kết nối
                 </span>
               </span>
             ) : hasUnsynced ? (
-              <span className="flex flex-col items-end text-amber-400 bg-amber-500/10 px-2.5 py-1 rounded-xl border border-amber-500/20 animate-pulse whitespace-nowrap">
-                <span className="flex items-center gap-1 text-[10px] font-bold leading-tight">
-                  <Cloud className="w-3 h-3 text-amber-400" />
+              <span className="flex flex-col items-end text-amber-300 bg-amber-500/15 px-2.5 py-1 rounded-xl border border-amber-400/30 whitespace-nowrap">
+                <span className="flex items-center gap-1 text-[11px] font-bold leading-tight">
+                  <Cloud className="w-3 h-3 text-amber-300" />
                   Chưa Sync
                 </span>
-                <span className="text-[9px] font-semibold text-amber-400/80 leading-tight">
+                <span className="text-[11px] font-medium text-amber-200/90 leading-tight">
                   Có data mới
                 </span>
               </span>
             ) : (
-              <span className="flex flex-col items-end text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-xl border border-emerald-500/20 whitespace-nowrap">
-                <span className="flex items-center gap-1 text-[10px] font-bold leading-tight">
-                  <Cloud className="w-3 h-3 text-emerald-400 animate-fade-in" />
-                  <Check className="w-2.5 h-2.5 text-emerald-400" />
+              <span className="flex flex-col items-end text-brand-300 bg-brand-400/15 px-2.5 py-1 rounded-xl border border-brand-400/25 whitespace-nowrap">
+                <span className="flex items-center gap-1 text-[11px] font-bold leading-tight">
+                  <Cloud className="w-3 h-3 text-brand-400" />
+                  <Check className="w-2.5 h-2.5 text-brand-400" />
                   Đã Sync
                 </span>
-                <span className="text-[9px] font-semibold text-emerald-400/80 leading-tight">
+                <span className="text-[11px] font-medium text-slate-300 leading-tight num-tabular">
                   {formatLastSyncHeader(lastSyncedTime)}
                 </span>
               </span>
@@ -526,16 +529,18 @@ export default function App() {
 
           {/* Manage Vehicle Button */}
           <button 
+            type="button"
             onClick={() => setShowVehicleModal(true)}
-            className="bg-slate-900 hover:bg-slate-800 py-1.5 px-3 rounded-xl text-slate-300 hover:text-white border border-slate-800 transition flex items-center gap-1.5 text-xs font-bold shadow-md shadow-black/30 active:scale-95"
+            aria-label="Quản lý phương tiện"
+            className="min-h-[44px] bg-surface-elevated hover:bg-slate-700 py-2 px-3 rounded-xl text-slate-100 border border-slate-700 transition flex items-center gap-1.5 text-xs font-bold active:scale-95"
             title="Thay đổi / Quản lý phương tiện"
           >
             {activeVehicle?.type === 'Motorcycle' ? (
-              <Bike className="w-4 h-4 text-emerald-400" />
+              <Bike className="w-4 h-4 text-brand-400 flex-shrink-0" />
             ) : (
-              <Car className="w-4 h-4 text-sky-400" />
+              <Car className="w-4 h-4 text-sky-400 flex-shrink-0" />
             )}
-            <span className="max-w-[80px] truncate">{activeVehicle?.name || 'Chọn xe'}</span>
+            <span className="max-w-[84px] truncate">{activeVehicle?.name || 'Chọn xe'}</span>
           </button>
         </div>
       </header>
@@ -572,31 +577,37 @@ export default function App() {
 
       {/* Smart Floating PWA Install Banner */}
       {showPwaBanner && !offlineReady && !needRefresh && (
-        <div className="fixed bottom-[74px] left-4 right-4 max-w-[calc(100%-2rem)] sm:max-w-[544px] md:max-w-[640px] mx-auto z-40 bg-slate-900 border border-brand-500/20 p-3.5 rounded-2xl shadow-2xl shadow-black/90 flex items-center justify-between gap-3 animate-fade-in transition-all">
+        <div className="fixed bottom-[78px] left-4 right-4 max-w-[calc(100%-2rem)] sm:max-w-[544px] md:max-w-[640px] mx-auto z-40 bg-surface-card border border-brand-400/25 p-4 rounded-2xl shadow-2xl shadow-black/80 flex items-center justify-between gap-3 animate-fade-in">
           <div className="flex-1 min-w-0">
-            <h4 className="text-xs font-extrabold text-slate-100 flex items-center gap-1.5">
-              📲 Tải ứng dụng Xăng Xe PWA
+            <h4 className="text-xs font-bold text-slate-100 flex items-center gap-1.5">
+              <Smartphone className="w-4 h-4 text-brand-400 flex-shrink-0" />
+              <span>Cài đặt ứng dụng Xăng Xe PWA</span>
             </h4>
-            <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">
+            <p className="text-xs text-slate-400 mt-1 leading-relaxed">
               {isIOS ? (
-                <span>Nhấp chọn nút **Chia sẻ 📤** trên trình duyệt Safari → Chọn **Thêm vào MH chính ➕**.</span>
+                <span className="inline-flex items-center flex-wrap gap-1">
+                  Nhấp nút <strong className="text-slate-200 inline-flex items-center gap-0.5"><Share className="w-3 h-3" /> Chia sẻ</strong> trên Safari → chọn <strong className="text-slate-200">Thêm vào MH chính</strong>.
+                </span>
               ) : (
-                <span>Cài đặt ứng dụng lên màn hình chính để sử dụng toàn màn hình và mở ngoại tuyến không cần mạng.</span>
+                <span>Cài lên màn hình chính để dùng toàn màn hình và mở ngoại tuyến không cần mạng.</span>
               )}
             </p>
           </div>
           <div className="flex items-center gap-2 flex-shrink-0">
             {!isIOS && deferredPrompt && (
               <button
+                type="button"
                 onClick={handleInstallPwa}
-                className="text-[10px] font-bold text-white bg-gradient-to-r from-brand-500 to-emerald-600 hover:from-brand-600 hover:to-emerald-700 px-3 py-1.5 rounded-xl shadow-md transition active:scale-95"
+                className="min-h-[40px] text-xs font-bold text-slate-950 bg-brand-400 hover:bg-brand-300 px-3.5 py-2 rounded-xl transition active:scale-95"
               >
                 Cài đặt
               </button>
             )}
             <button
+              type="button"
               onClick={handleDismissPwaBanner}
-              className="p-1.5 hover:bg-slate-800 rounded-lg text-slate-500 hover:text-slate-300 transition"
+              aria-label="Ẩn gợi ý cài đặt trong 7 ngày"
+              className="btn-icon"
               title="Ẩn gợi ý trong 7 ngày"
             >
               <X className="w-4 h-4" />
@@ -607,32 +618,44 @@ export default function App() {
 
       {/* Smart Floating PWA Update Toast - Kích hoạt khi phát hiện phiên bản mới hoặc sẵn sàng Offline */}
       {(offlineReady || needRefresh) && (
-        <div className="fixed bottom-[74px] left-4 right-4 max-w-[calc(100%-2rem)] sm:max-w-[544px] md:max-w-[640px] mx-auto z-50 bg-slate-900 border border-emerald-500/30 p-4 rounded-2xl shadow-2xl shadow-black/90 flex flex-col gap-2.5 animate-fade-in transition-all">
+        <div className="fixed bottom-[78px] left-4 right-4 max-w-[calc(100%-2rem)] sm:max-w-[544px] md:max-w-[640px] mx-auto z-50 bg-surface-card border border-brand-400/35 p-4 rounded-2xl shadow-2xl shadow-black/80 flex flex-col gap-3 animate-fade-in">
           <div>
-            <h4 className="text-xs font-extrabold text-slate-100 flex items-center gap-1.5">
-              {offlineReady ? '📲 Đã sẵn sàng chạy Ngoại tuyến' : '✨ Có phiên bản mới'}
+            <h4 className="text-xs font-bold text-slate-100 flex items-center gap-1.5">
+              {offlineReady ? (
+                <>
+                  <Smartphone className="w-4 h-4 text-brand-400" />
+                  <span>Đã sẵn sàng chạy Ngoại tuyến</span>
+                </>
+              ) : (
+                <>
+                  <Sparkles className="w-4 h-4 text-brand-400" />
+                  <span>Có phiên bản mới</span>
+                </>
+              )}
             </h4>
-            <p className="text-[10px] text-slate-400 mt-1 leading-relaxed">
+            <p className="text-xs text-slate-400 mt-1 leading-relaxed">
               {offlineReady 
-                ? 'Ứng dụng đã được tải về bộ nhớ đệm và sẵn sàng sử dụng offline (không cần mạng).' 
-                : 'Ứng dụng Xăng Xe vừa có bản cập nhật mới trên máy chủ. Vui lòng làm mới để nạp ngay tính năng mới nhất.'}
+                ? 'Ứng dụng đã được lưu vào bộ nhớ đệm và sẵn sàng sử dụng offline không cần mạng.' 
+                : 'Ứng dụng Xăng Xe vừa có bản cập nhật mới. Bấm Cập nhật ngay để nạp tính năng mới nhất.'}
             </p>
           </div>
           <div className="flex gap-2 justify-end">
             {needRefresh && (
               <button
+                type="button"
                 onClick={() => updateServiceWorker(true)}
-                className="text-[10px] font-bold text-white bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 px-3.5 py-1.5 rounded-xl shadow-md transition active:scale-95"
+                className="min-h-[40px] text-xs font-bold text-slate-950 bg-brand-400 hover:bg-brand-300 px-4 py-2 rounded-xl transition active:scale-95"
               >
                 Cập nhật ngay
               </button>
             )}
             <button
+              type="button"
               onClick={() => {
                 setOfflineReady(false);
                 setNeedRefresh(false);
               }}
-              className="text-[10px] font-bold text-slate-300 bg-slate-800 hover:bg-slate-750 px-3.5 py-1.5 rounded-xl transition active:scale-95"
+              className="min-h-[40px] text-xs font-semibold text-slate-200 bg-surface-elevated hover:bg-slate-700 border border-slate-700 px-4 py-2 rounded-xl transition active:scale-95"
             >
               Đóng
             </button>
@@ -641,50 +664,58 @@ export default function App() {
       )}
 
       {/* Navigation Tabbar */}
-      <nav className="fixed bottom-0 left-0 right-0 max-w-md sm:max-w-xl md:max-w-2xl mx-auto bg-slate-900 border-t border-slate-800 rounded-t-3xl tab-bar-safe z-50 transition-all duration-300">
-        <div className="grid grid-cols-4 py-2">
+      <nav aria-label="Điều hướng chính" className="fixed bottom-0 left-0 right-0 max-w-md sm:max-w-xl md:max-w-2xl mx-auto bg-slate-950/95 backdrop-blur-md border-t border-slate-800 rounded-t-3xl tab-bar-safe z-50">
+        <div className="grid grid-cols-4 pt-1.5 px-2">
           {/* Dashboard Tab */}
           <button
+            type="button"
             onClick={() => setActiveTab('dashboard')}
-            className={`flex flex-col items-center justify-center py-1 transition ${
-              activeTab === 'dashboard' ? 'text-brand-400' : 'text-slate-500 hover:text-slate-300'
+            aria-current={activeTab === 'dashboard' ? 'page' : undefined}
+            className={`min-h-[48px] flex flex-col items-center justify-center py-1 rounded-2xl transition-colors ${
+              activeTab === 'dashboard' ? 'text-brand-400 bg-brand-400/10' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <LayoutDashboard className="w-5.5 h-5.5 mb-1" />
-            <span className="text-[10px] font-bold">Tổng quan</span>
+            <LayoutDashboard className="w-5 h-5 mb-0.5" />
+            <span className="text-[11px] font-semibold">Tổng quan</span>
           </button>
 
           {/* Refuel Tab */}
           <button
+            type="button"
             onClick={() => setActiveTab('refueling')}
-            className={`flex flex-col items-center justify-center py-1 transition ${
-              activeTab === 'refueling' ? 'text-brand-400' : 'text-slate-500 hover:text-slate-300'
+            aria-current={activeTab === 'refueling' ? 'page' : undefined}
+            className={`min-h-[48px] flex flex-col items-center justify-center py-1 rounded-2xl transition-colors ${
+              activeTab === 'refueling' ? 'text-brand-400 bg-brand-400/10' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Fuel className="w-5.5 h-5.5 mb-1" />
-            <span className="text-[10px] font-bold">Đổ xăng</span>
+            <Fuel className="w-5 h-5 mb-0.5" />
+            <span className="text-[11px] font-semibold">Đổ xăng</span>
           </button>
 
           {/* Expense Tab */}
           <button
+            type="button"
             onClick={() => setActiveTab('expenses')}
-            className={`flex flex-col items-center justify-center py-1 transition ${
-              activeTab === 'expenses' ? 'text-rose-500' : 'text-slate-500 hover:text-slate-300'
+            aria-current={activeTab === 'expenses' ? 'page' : undefined}
+            className={`min-h-[48px] flex flex-col items-center justify-center py-1 rounded-2xl transition-colors ${
+              activeTab === 'expenses' ? 'text-rose-400 bg-rose-400/10' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Wrench className="w-5.5 h-5.5 mb-1" />
-            <span className="text-[10px] font-bold">Chi phí</span>
+            <Wrench className="w-5 h-5 mb-0.5" />
+            <span className="text-[11px] font-semibold">Chi phí</span>
           </button>
 
           {/* Cloud Sync Tab */}
           <button
+            type="button"
             onClick={() => setActiveTab('sync')}
-            className={`flex flex-col items-center justify-center py-1 transition ${
-              activeTab === 'sync' ? 'text-brand-400' : 'text-slate-500 hover:text-slate-300'
+            aria-current={activeTab === 'sync' ? 'page' : undefined}
+            className={`min-h-[48px] flex flex-col items-center justify-center py-1 rounded-2xl transition-colors ${
+              activeTab === 'sync' ? 'text-brand-400 bg-brand-400/10' : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            <Cloud className="w-5.5 h-5.5 mb-1" />
-            <span className="text-[10px] font-bold">Đồng bộ</span>
+            <Cloud className="w-5 h-5 mb-0.5" />
+            <span className="text-[11px] font-semibold">Đồng bộ</span>
           </button>
         </div>
       </nav>
@@ -795,7 +826,7 @@ export default function App() {
                 setShowVehicleModal(false);
                 setShowAddEditVehicleModal(true);
               }}
-              className="w-full bg-gradient-to-r from-brand-500 to-emerald-600 hover:from-brand-600 hover:to-emerald-700 text-white font-bold py-3 px-4 rounded-2xl shadow-lg shadow-brand-500/20 flex items-center justify-center gap-2 active:scale-95 transition-all duration-150 text-sm"
+              className="w-full btn-primary"
             >
               <Plus className="w-5 h-5" />
               <span>Thêm phương tiện mới</span>
@@ -1011,10 +1042,10 @@ export default function App() {
                 </div>
               </div>
               
-              <div className="flex flex-col gap-1.5 pt-2">
+              <div className="flex flex-col gap-2 pt-2">
                 <button
                   type="submit"
-                  className="w-full bg-brand-500 hover:bg-brand-600 text-white font-semibold py-2.5 rounded-xl text-sm flex items-center justify-center gap-1 active:scale-95 transition"
+                  className="w-full btn-primary"
                 >
                   <Plus className="w-4 h-4" />
                   {editingVehicleId ? 'Lưu cập nhật' : 'Thêm xe mới'}
@@ -1031,7 +1062,7 @@ export default function App() {
                       setShowAddEditVehicleModal(false);
                       setShowVehicleModal(true);
                     }}
-                    className="w-full bg-slate-800 hover:bg-slate-750 text-slate-300 font-semibold py-2 rounded-xl text-sm transition active:scale-95"
+                    className="w-full btn-secondary"
                   >
                     Hủy chỉnh sửa
                   </button>

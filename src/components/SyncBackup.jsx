@@ -133,10 +133,6 @@ export default function SyncBackup() {
     }
   };
 
-  const handleLogin = () => {
-    googleDriveService.login();
-  };
-
   const handleLogout = () => {
     googleDriveService.logout();
     setIsConnected(false);
@@ -382,8 +378,9 @@ export default function SyncBackup() {
                   )}
                 </div>
                 <button
+                  type="button"
                   onClick={handleCloudSmartBackup}
-                  className="w-full bg-brand-500 hover:bg-brand-600 text-white font-semibold py-3 px-4 rounded-xl flex items-center justify-center gap-2 active:scale-95 transition-all duration-150 shadow-lg shadow-brand-500/10"
+                  className="w-full btn-primary"
                 >
                   <LogIn className="w-5 h-5" />
                   Đăng nhập & Hợp nhất Google Drive
@@ -442,15 +439,17 @@ export default function SyncBackup() {
                 <p className="text-xs text-slate-500 mt-1">Kết nối tài khoản Google để sao lưu & hợp nhất dữ liệu khi cần</p>
               </div>
               <button
+                type="button"
                 onClick={handleCloudSmartBackup}
-                className="w-full bg-brand-500 hover:bg-brand-600 text-white font-semibold py-3 px-4 rounded-xl flex items-center justify-center gap-2 active:scale-95 transition-all duration-150 shadow-lg shadow-brand-500/10"
+                className="w-full btn-primary"
               >
                 <LogIn className="w-5 h-5" />
                 Đăng nhập & Sao lưu ngay
               </button>
-              <div className="bg-slate-900/80 border border-dashed border-slate-800 rounded-2xl p-4 text-left space-y-2 mt-4">
-                <p className="text-[11px] text-slate-400 leading-relaxed">
-                  📌 <strong className="text-slate-300">Lưu ý:</strong> Mặc định toàn bộ dữ liệu luôn được lưu an toàn tại máy của bạn. Khi bấm nút Sao lưu, hệ thống sẽ tự động tải bản sao lưu cũ trên Drive để hợp nhất mà không bao giờ làm mất dữ liệu của bạn.
+              <div className="bg-surface-input border border-dashed border-slate-700 rounded-2xl p-4 text-left mt-4">
+                <p className="text-xs text-slate-300 leading-relaxed flex items-start gap-2">
+                  <Info className="w-4 h-4 text-brand-400 flex-shrink-0 mt-0.5" />
+                  <span><strong className="text-slate-100">Lưu ý:</strong> Mặc định toàn bộ dữ liệu luôn được lưu an toàn tại máy của bạn. Khi bấm Sao lưu, hệ thống tự động tải bản sao lưu trên Drive để hợp nhất mà không làm mất dữ liệu.</span>
                 </p>
               </div>
             </div>
@@ -458,22 +457,24 @@ export default function SyncBackup() {
         </div>
 
         {isConnected && !reauthRequired && (
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-3">
             <button
+              type="button"
               onClick={handleCloudSmartBackup}
               disabled={loading}
-              className="bg-brand-500 hover:bg-brand-600 disabled:opacity-50 text-white font-semibold py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition active:scale-95 shadow-lg shadow-brand-500/10"
+              className="btn-primary w-full"
             >
               <Upload className="w-4 h-4" />
               Sao lưu & Hợp nhất
             </button>
             <button
+              type="button"
               onClick={handleCloudRestore}
               disabled={loading}
-              className="bg-slate-800 hover:bg-slate-700 disabled:opacity-50 border border-slate-700 text-slate-100 font-semibold py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition active:scale-95"
+              className="btn-secondary w-full"
             >
               <Download className="w-4 h-4" />
-              Khôi phục từ đám mây
+              Khôi phục
             </button>
           </div>
         )}
@@ -528,12 +529,12 @@ export default function SyncBackup() {
         <div className="flex items-center gap-3 text-xs">
           <div>
             <span className="text-slate-500">Phiên bản: </span>
-            <span className="text-brand-400 font-semibold font-mono bg-brand-500/10 px-2 py-0.5 rounded border border-brand-500/10">v1.3.5</span>
+            <span className="text-brand-400 font-semibold font-mono bg-brand-500/10 px-2 py-0.5 rounded border border-brand-500/10">v1.3.6</span>
           </div>
           <div className="h-3 w-[1px] bg-slate-800"></div>
           <div>
             <span className="text-slate-500">Cập nhật: </span>
-            <span className="text-slate-300 font-medium">02/12/2026 18:32</span>
+            <span className="text-slate-300 font-medium">03/12/2026 08:01</span>
           </div>
         </div>
         <div className="text-[10px] text-slate-500 font-semibold pt-2 border-t border-slate-800/60 w-full mt-1">
@@ -723,7 +724,7 @@ export default function SyncBackup() {
               <button
                 type="button"
                 onClick={handleConfirmReconciliation}
-                className="w-full bg-gradient-to-r from-brand-500 to-emerald-600 hover:from-brand-600 hover:to-emerald-700 text-white font-bold py-3 rounded-xl text-sm transition active:scale-95 shadow-lg shadow-brand-500/20"
+                className="w-full btn-primary"
               >
                 Xác nhận & Tiến hành Đồng bộ
               </button>
@@ -733,7 +734,7 @@ export default function SyncBackup() {
                   setShowDiscrepancyModal(false);
                   setPendingSyncData(null);
                 }}
-                className="w-full bg-slate-800 hover:bg-slate-750 text-slate-300 font-semibold py-2 rounded-xl text-xs transition active:scale-95"
+                className="w-full btn-secondary text-xs"
               >
                 Hủy bỏ (Giữ nguyên hiện trạng)
               </button>

@@ -171,20 +171,21 @@ export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehic
 
   if (isNoVehicles) {
     return (
-      <div className="space-y-6 max-w-lg mx-auto pb-24">
-        <div className="glass-card rounded-3xl p-8 text-center space-y-5 animate-fade-in border-dashed border-slate-800">
-          <div className="bg-slate-900/60 w-16 h-16 rounded-2xl flex items-center justify-center mx-auto text-slate-500 border border-slate-800">
+      <div className="space-y-5 max-w-lg mx-auto pb-24">
+        <div className="surface-card rounded-3xl p-8 text-center space-y-5 animate-fade-in border-dashed border-slate-700">
+          <div className="bg-surface-elevated w-16 h-16 rounded-2xl flex items-center justify-center mx-auto text-brand-400 border border-slate-700">
             <Car className="w-8 h-8" />
           </div>
           <div className="space-y-2">
-            <h3 className="text-base font-bold text-slate-200">Chưa có phương tiện nào</h3>
+            <h3 className="text-base font-bold text-slate-100">Chưa có phương tiện nào</h3>
             <p className="text-xs text-slate-400 max-w-xs mx-auto leading-relaxed">
               Vui lòng thêm phương tiện cá nhân của bạn (Xe máy hoặc Ô tô) để bắt đầu ghi nhận và theo dõi hiệu suất nhiên liệu.
             </p>
           </div>
           <button
+            type="button"
             onClick={onOpenVehicleManager}
-            className="w-full bg-gradient-to-r from-brand-500 to-emerald-600 hover:from-brand-600 hover:to-emerald-700 text-white font-bold py-3 px-4 rounded-xl shadow-lg shadow-brand-500/10 flex items-center justify-center gap-1.5 active:scale-95 transition"
+            className="w-full btn-primary"
           >
             <Plus className="w-4 h-4" />
             Thêm phương tiện đầu tiên
@@ -195,138 +196,142 @@ export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehic
   }
 
   return (
-    <div className="space-y-6 max-w-lg mx-auto pb-24">
+    <div className="space-y-5 max-w-lg mx-auto pb-24">
       {/* Banner Onboarding gợi ý thêm xe riêng khi dùng xe mẫu */}
       {isOnlySampleVehicle && (
-        <div 
+        <button
+          type="button"
           onClick={onOpenVehicleManager}
-          className="glass-card rounded-2xl p-4 border border-brand-500/20 bg-brand-500/5 cursor-pointer hover:bg-brand-500/10 active:scale-98 transition flex items-center justify-between animate-fade-in"
+          className="w-full text-left surface-card rounded-2xl p-4 border-brand-400/30 bg-brand-400/10 hover:bg-brand-400/15 active:scale-[0.98] transition flex items-center justify-between gap-3 animate-fade-in"
         >
-          <div className="flex-1 pr-2">
-            <h4 className="text-xs font-bold text-brand-400 flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 animate-pulse text-amber-400" />
+          <div className="flex-1">
+            <h4 className="text-xs font-bold text-brand-300 flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-brand-400" />
               Bắt đầu quản lý xe của bạn
             </h4>
-            <p className="text-[10px] text-slate-400 mt-0.5 leading-relaxed">
-              Hệ thống đang hiển thị dữ liệu mẫu. Bấm vào đây để thêm xe cá nhân của bạn và bắt đầu theo dõi chính xác!
+            <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+              Đang hiển thị dữ liệu mẫu. Bấm để thêm xe cá nhân và theo dõi chính xác.
             </p>
           </div>
-          <span className="text-[10px] font-bold text-white bg-brand-500/80 hover:bg-brand-600 px-2.5 py-1.5 rounded-lg shadow-sm transition">
+          <span className="text-xs font-bold text-slate-950 bg-brand-400 px-3 py-2 rounded-xl flex-shrink-0">
             Thêm ngay
           </span>
-        </div>
+        </button>
       )}
 
       {/* Vehicle Info Card - Đồng bộ động theo xe hiện tại */}
-      <div className="glass-card rounded-3xl p-5 flex items-center justify-between animate-fade-in">
-        <div className="flex items-center gap-3">
-          <div className="bg-brand-500/10 p-3 rounded-2xl text-brand-400">
+      <div className="surface-card rounded-3xl p-4 sm:p-5 flex items-center justify-between animate-fade-in">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="bg-brand-400/15 p-3 rounded-2xl flex-shrink-0">
             {activeVehicle?.type === 'Motorcycle' ? (
-              <Bike className="w-6 h-6 text-emerald-400" />
+              <Bike className="w-6 h-6 text-brand-400" />
             ) : (
               <Car className="w-6 h-6 text-sky-400" />
             )}
           </div>
-          <div>
-            <h3 className="font-bold text-slate-100">{activeVehicle?.name || 'Xe của tôi'}</h3>
-            <p className="text-xs text-slate-400">{activeVehicle?.plateNumber || 'Chưa cập nhật biển số'}</p>
+          <div className="min-w-0">
+            <h3 className="font-bold text-slate-100 truncate">{activeVehicle?.name || 'Xe của tôi'}</h3>
+            <p className="text-xs text-slate-400 num-tabular">{activeVehicle?.plateNumber || 'Chưa cập nhật biển số'}</p>
           </div>
         </div>
-        <span className="text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-3 py-1 rounded-full">
+        <span className="text-xs font-semibold bg-brand-400/15 text-brand-300 border border-brand-400/25 px-3 py-1 rounded-full flex-shrink-0">
           {activeVehicle?.type === 'Motorcycle' ? 'Xe máy' : 'Ô tô'}
         </span>
       </div>
 
-      {/* Quick Actions Buttons */}
-      <div className="flex gap-4 animate-fade-in" style={{ animationDelay: '0.02s' }}>
+      {/* Quick Actions Buttons (Đạt tương phản AAA/AA+) */}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 animate-fade-in">
         <button
+          type="button"
           onClick={() => onQuickAction && onQuickAction('refueling', true)}
-          className="flex-1 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white font-bold py-3 px-4 rounded-2xl shadow-lg shadow-emerald-500/10 flex items-center justify-center gap-2 active:scale-95 transition-all duration-100"
+          className="btn-primary w-full"
         >
-          <Plus className="w-5 h-5 text-emerald-100" />
-          Đổ xăng
+          <Plus className="w-5 h-5" />
+          <span>Đổ xăng</span>
         </button>
         <button
+          type="button"
           onClick={() => onQuickAction && onQuickAction('expenses', true)}
-          className="flex-1 bg-gradient-to-r from-rose-500 to-orange-600 hover:from-rose-600 hover:to-orange-700 text-white font-bold py-3 px-4 rounded-2xl shadow-lg shadow-rose-500/10 flex items-center justify-center gap-2 active:scale-95 transition-all duration-100"
+          className="btn-expense w-full"
         >
-          <Plus className="w-5 h-5 text-rose-100" />
-          Chi phí
+          <Plus className="w-5 h-5" />
+          <span>Chi phí</span>
         </button>
       </div>
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-2 gap-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4">
         {/* Total Cost */}
-        <div className="glass-card rounded-3xl p-5 animate-fade-in" style={{ animationDelay: '0.05s' }}>
-          <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider">Tổng chi phí</span>
-            <Coins className="w-4 h-4 text-brand-400" />
+        <div className="surface-card rounded-3xl p-4 sm:p-5">
+          <div className="flex items-center justify-between text-slate-300 mb-2">
+            <span className="text-xs font-semibold uppercase tracking-wide">Tổng chi phí</span>
+            <Coins className="w-4 h-4 text-brand-400 flex-shrink-0" />
           </div>
-          <div className="text-xl font-black text-slate-100">
+          <div className="text-xl font-bold text-slate-50 num-tabular tracking-tight">
             {stats.totalCost.toLocaleString('vi-VN')}
+            <span className="text-xs font-medium text-slate-400 ml-1">đ</span>
           </div>
-          <div className="text-[10px] text-slate-500 mt-1">
+          <div className="text-xs text-slate-400 mt-1.5 num-tabular">
             Xăng: {stats.totalFuelCost.toLocaleString('vi-VN')} đ
           </div>
         </div>
 
         {/* Efficiency */}
-        <div className="glass-card rounded-3xl p-5 animate-fade-in" style={{ animationDelay: '0.1s' }}>
-          <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider">Hiệu suất xăng</span>
-            <TrendingUp className="w-4 h-4 text-brand-400" />
+        <div className="surface-card rounded-3xl p-4 sm:p-5">
+          <div className="flex items-center justify-between text-slate-300 mb-2">
+            <span className="text-xs font-semibold uppercase tracking-wide">Hiệu suất</span>
+            <TrendingUp className="w-4 h-4 text-brand-400 flex-shrink-0" />
           </div>
-          <div className="text-xl font-black text-slate-100 flex items-baseline gap-1">
+          <div className="text-xl font-bold text-brand-400 num-tabular tracking-tight flex items-baseline gap-1">
             {stats.avgEfficiency > 0 ? stats.avgEfficiency : '--'}
-            {stats.avgEfficiency > 0 && <span className="text-xs font-normal text-slate-400">km/L</span>}
+            {stats.avgEfficiency > 0 && <span className="text-xs font-medium text-slate-400">km/L</span>}
           </div>
-          <div className="text-[10px] text-slate-500 mt-1">
-            Dựa trên {stats.distance.toLocaleString('vi-VN')} km đầy bình
+          <div className="text-xs text-slate-400 mt-1.5 num-tabular">
+            Trên {stats.distance.toLocaleString('vi-VN')} km đầy bình
           </div>
         </div>
 
         {/* Total Fuel */}
-        <div className="glass-card rounded-3xl p-5 animate-fade-in" style={{ animationDelay: '0.15s' }}>
-          <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider">Nhiên liệu đã đổ</span>
-            <Fuel className="w-4 h-4 text-brand-400" />
+        <div className="surface-card rounded-3xl p-4 sm:p-5">
+          <div className="flex items-center justify-between text-slate-300 mb-2">
+            <span className="text-xs font-semibold uppercase tracking-wide">Nhiên liệu</span>
+            <Fuel className="w-4 h-4 text-brand-400 flex-shrink-0" />
           </div>
-          <div className="text-xl font-black text-slate-100 flex items-baseline gap-1">
+          <div className="text-xl font-bold text-slate-50 num-tabular tracking-tight flex items-baseline gap-1">
             {stats.totalLiters.toFixed(1)}
-            <span className="text-xs font-normal text-slate-400">Lít</span>
+            <span className="text-xs font-medium text-slate-400">Lít</span>
           </div>
-          <div className="text-[10px] text-slate-500 mt-1">
-            Tổng số lần đổ: {activeRefuelings?.length || 0}
+          <div className="text-xs text-slate-400 mt-1.5 num-tabular">
+            Số lần đổ: {activeRefuelings?.length || 0}
           </div>
         </div>
 
         {/* Distance */}
-        <div className="glass-card rounded-3xl p-5 animate-fade-in" style={{ animationDelay: '0.2s' }}>
-          <div className="flex items-center justify-between text-slate-400 mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider">Quãng đường tính toán</span>
-            <Compass className="w-4 h-4 text-brand-400" />
+        <div className="surface-card rounded-3xl p-4 sm:p-5">
+          <div className="flex items-center justify-between text-slate-300 mb-2">
+            <span className="text-xs font-semibold uppercase tracking-wide">Quãng đường</span>
+            <Compass className="w-4 h-4 text-brand-400 flex-shrink-0" />
           </div>
-          <div className="text-xl font-black text-slate-100 flex items-baseline gap-1">
+          <div className="text-xl font-bold text-slate-50 num-tabular tracking-tight flex items-baseline gap-1">
             {stats.distance > 0 ? stats.distance.toLocaleString('vi-VN') : '--'}
-            {stats.distance > 0 && <span className="text-xs font-normal text-slate-400">km</span>}
+            {stats.distance > 0 && <span className="text-xs font-medium text-slate-400">km</span>}
           </div>
-          <div className="text-[10px] text-slate-500 mt-1">
-            Từ lần đầu tiên đầy bình
+          <div className="text-xs text-slate-400 mt-1.5">
+            Từ lần đầu đầy bình
           </div>
         </div>
       </div>
 
       {/* SVG Chart Card */}
-      <div className="glass-card rounded-3xl p-6 animate-fade-in" style={{ animationDelay: '0.25s' }}>
-        <h3 className="text-sm font-bold text-slate-300 uppercase tracking-wider mb-4 flex items-center gap-2">
+      <div className="surface-card rounded-3xl p-5">
+        <h3 className="text-sm font-bold text-slate-200 uppercase tracking-wide mb-4 flex items-center gap-2">
           <BarChart3 className="w-4 h-4 text-brand-400" />
-          Hiệu suất nhiên liệu qua các lần đổ đầy (km/L)
+          Hiệu suất nhiên liệu (km/L)
         </h3>
 
         {chartData.length === 0 ? (
-          <div className="h-32 flex items-center justify-center border border-dashed border-slate-800 rounded-2xl">
-            <p className="text-xs text-slate-500 text-center px-4">
+          <div className="h-32 flex items-center justify-center border border-dashed border-slate-700 rounded-2xl">
+            <p className="text-xs text-slate-400 text-center px-4">
               Cần ít nhất 2 lần đổ đầy bình xăng mới đủ dữ liệu vẽ biểu đồ tiêu hao
             </p>
           </div>
@@ -334,12 +339,14 @@ export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehic
           <div className="w-full overflow-hidden">
             <svg
               viewBox={`0 0 ${chartData.width} ${chartData.height}`}
+              role="img"
+              aria-label="Biểu đồ hiệu suất nhiên liệu theo km mỗi lít"
               className="w-full overflow-visible"
             >
               <defs>
                 <linearGradient id="chartGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#22c55e" stopOpacity="0.25" />
-                  <stop offset="100%" stopColor="#22c55e" stopOpacity="0.0" />
+                  <stop offset="0%" stopColor="#a3e635" stopOpacity="0.28" />
+                  <stop offset="100%" stopColor="#a3e635" stopOpacity="0.0" />
                 </linearGradient>
               </defs>
 
@@ -349,7 +356,7 @@ export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehic
                 y1={chartData.height - chartData.padding}
                 x2={chartData.width - chartData.padding}
                 y2={chartData.height - chartData.padding}
-                stroke="#1e293b"
+                stroke="#334155"
                 strokeWidth="1.5"
               />
               <line
@@ -368,7 +375,7 @@ export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehic
               <path
                 d={chartData.pathD}
                 fill="none"
-                stroke="#22c55e"
+                stroke="#a3e635"
                 strokeWidth="3"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -377,31 +384,31 @@ export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehic
               {/* Data Points */}
               {chartData.points.map((p, idx) => (
                 <g key={idx}>
-                  <circle cx={p.x} cy={p.y} r="6" fill="#15803d" opacity="0.4" />
+                  <circle cx={p.x} cy={p.y} r="7" fill="#a3e635" opacity="0.2" />
                   <circle
                     cx={p.x}
                     cy={p.y}
                     r="4"
-                    fill="#22c55e"
+                    fill="#a3e635"
                     stroke="#0b0f19"
                     strokeWidth="1.5"
                   />
                   <text
                     x={p.x}
-                    y={p.y - 10}
+                    y={p.y - 11}
                     textAnchor="middle"
-                    fill="#cbd5e1"
-                    fontSize="9"
+                    fill="#f8fafc"
+                    fontSize="10"
                     fontWeight="600"
                   >
-                    {p.value} km/L
+                    {p.value}
                   </text>
                   <text
                     x={p.x}
-                    y={chartData.height - 10}
+                    y={chartData.height - 9}
                     textAnchor="middle"
-                    fill="#64748b"
-                    fontSize="9"
+                    fill="#94a3b8"
+                    fontSize="10"
                   >
                     {p.date}
                   </text>
@@ -413,8 +420,8 @@ export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehic
       </div>
 
       {/* Chi phí theo danh mục */}
-      <div className="glass-card rounded-3xl p-6 animate-fade-in" style={{ animationDelay: '0.3s' }}>
-        <h3 className="text-sm font-bold text-slate-300 uppercase tracking-wider mb-4">
+      <div className="surface-card rounded-3xl p-5">
+        <h3 className="text-sm font-bold text-slate-200 uppercase tracking-wide mb-4">
           Phân tích chi tiêu
         </h3>
         
@@ -422,18 +429,18 @@ export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehic
           {/* Đổ xăng */}
           <div>
             <div className="flex justify-between text-xs mb-1.5">
-              <span className="text-slate-400 font-semibold flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-brand-500 inline-block"></span>
+              <span className="text-slate-300 font-semibold flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-brand-400 inline-block"></span>
                 Nhiên liệu (Xăng/Dầu)
               </span>
-              <span className="text-slate-200 font-bold">
+              <span className="text-slate-100 font-bold num-tabular">
                 {stats.totalFuelCost.toLocaleString('vi-VN')} đ (
                 {stats.totalCost > 0 ? ((stats.totalFuelCost / stats.totalCost) * 100).toFixed(0) : 0}%)
               </span>
             </div>
-            <div className="w-full bg-slate-900 rounded-full h-2 overflow-hidden border border-slate-800">
+            <div className="w-full bg-surface-input rounded-full h-2.5 overflow-hidden border border-slate-800">
               <div
-                className="bg-brand-500 h-full rounded-full transition-all duration-500"
+                className="bg-brand-400 h-full rounded-full transition-all duration-500"
                 style={{ width: `${stats.totalCost > 0 ? (stats.totalFuelCost / stats.totalCost) * 100 : 0}%` }}
               ></div>
             </div>
@@ -442,18 +449,18 @@ export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehic
           {/* Chi phí khác */}
           <div>
             <div className="flex justify-between text-xs mb-1.5">
-              <span className="text-slate-400 font-semibold flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-sky-500 inline-block"></span>
+              <span className="text-slate-300 font-semibold flex items-center gap-1.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-rose-400 inline-block"></span>
                 Dịch vụ & Chi phí khác
               </span>
-              <span className="text-slate-200 font-bold">
+              <span className="text-slate-100 font-bold num-tabular">
                 {stats.totalExpenseCost.toLocaleString('vi-VN')} đ (
                 {stats.totalCost > 0 ? ((stats.totalExpenseCost / stats.totalCost) * 100).toFixed(0) : 0}%)
               </span>
             </div>
-            <div className="w-full bg-slate-900 rounded-full h-2 overflow-hidden border border-slate-800">
+            <div className="w-full bg-surface-input rounded-full h-2.5 overflow-hidden border border-slate-800">
               <div
-                className="bg-sky-500 h-full rounded-full transition-all duration-500"
+                className="bg-rose-400 h-full rounded-full transition-all duration-500"
                 style={{ width: `${stats.totalCost > 0 ? (stats.totalExpenseCost / stats.totalCost) * 100 : 0}%` }}
               ></div>
             </div>
