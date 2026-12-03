@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Xăng Xe</title>
+  <rect width="256" height="256" rx="56" fill="#0f172a"/>
+  <g transform="translate(20, 20) scale(0.84375)">
+    <path fill="#a3e635" fill-rule="evenodd" d="
+      M 128 22
+      C 128 22, 204 106, 204 158
+      A 76 76 0 1 1 52 158
+      C 52 106, 128 22, 128 22 Z
+      M 78 160
+      A 50 50 0 0 1 178 160
+      A 9 9 0 0 1 160 160
+      A 32 32 0 0 0 96 160
+      A 9 9 0 0 1 78 160 Z
+      M 148 142
+      L 120 156
+      A 11 11 0 1 0 134 170
+      L 152 146
+      A 3 3 0 0 0 148 142 Z
+    "/>
+  </g>
+</svg>
