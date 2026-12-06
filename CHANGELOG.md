@@ -2,6 +2,17 @@
 
 Tất cả các thay đổi quan trọng của dự án sẽ được ghi nhận tại đây.
 
+## 🚀 [1.3.8] - 2026-12-06
+
+### Added & Improved (Online-first Warm-up & Auto-Sync Nền)
+
+- **Chuyển khởi động sang Online-first (Warm-up Cloudflare Worker & Gemini AI):**
+  - Tự động gọi `warmupWorker()` (`GET /health` có retry khi cold-start, cache 5 phút) ngay khi mở app, khi có mạng trở lại (`online`), khi quay lại tab (`visibilitychange`) và khi mở modal Quét ODO.
+  - Tự động gia hạn `access_token` ngầm ngay khi Worker thức dậy và tự retry 1 lần cho request Gemini Vision AI nếu gặp lỗi mạng/timeout thoáng qua do cold-start.
+- **Auto Sync Backup chạy ngầm (Throttle ≥ 1 giờ + Ưu tiên Sync thủ công):**
+  - Tự động đồng bộ & hợp nhất dữ liệu ngầm sau khi kết nối Worker nhưng chống spam (chỉ chạy nếu lần đồng bộ gần nhất đã cách đây ≥ 1 giờ, không tự bật popup, tự dừng an toàn nếu phát hiện chênh lệch danh sách xe).
+  - Sync thủ công luôn được phép chạy bất cứ lúc nào (bỏ qua giới hạn 1 giờ) và được ưu tiên cao hơn: nếu người dùng bấm trùng lúc Auto-sync đang chạy sẽ tự động nhường quyền sớm (preempt) hoặc chờ gọn hoàn tất ghi DB (tối đa 8 giây) rồi chạy tiếp phiên thủ công với dữ liệu mới nhất.
+
 ## 🚀 [1.3.7] - 2026-12-03
 
 ### Improved (HTML CSP, Mobile UX & Chuẩn hóa UX Copy)

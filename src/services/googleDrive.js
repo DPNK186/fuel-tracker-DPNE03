@@ -3,6 +3,9 @@ import { db } from '../db/db';
 const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '425147321997-ojjgks40prnbj1npse9c7o4jqjms4gp9.apps.googleusercontent.com';
 const OAUTH_WORKER_URL = (import.meta.env.VITE_OAUTH_WORKER_URL || 'https://fuel-tracker-dpne03.dpn-e103a.workers.dev').trim().replace(/\/+$/, '');
 const SCOPES = 'https://www.googleapis.com/auth/drive.appdata';
+const AUTO_SYNC_INTERVAL_MS = 60 * 60 * 1000; // Tối thiểu 1 giờ giữa các lần auto-sync nền
+const WORKER_WARMUP_TTL_MS = 5 * 60 * 1000;   // Cache trạng thái warm-up Worker trong 5 phút
+const LAST_AUTO_SYNC_KEY = 'google_drive_last_auto_sync';
 
 // Hàm trợ giúp đọc thông tin lỗi an toàn
 async function parseErrorResponse(response) {
@@ -323,6 +326,162 @@ export const googleDriveService = {
   // Các Promise resolve khi nhận callback từ GIS
   pendingResolvers: [],
 
+  // Trạng thái Online-first Worker Warm-up & Kiểm soát đồng bộ song song (Manual ưu tiên cao hơn Auto)
+  workerWarmupPromise: null,
+  lastWorkerWarmupAt: 0,
+  workerHealth: { ok: false, configured: false, geminiConfigured: false },
+  autoSyncPromise: null,
+  abortAutoSyncRequested: false,
+  manualSyncInProgress: false,
+
+  // Đánh thức Cloudflare Worker (Online-first) để sẵn sàng cho cả Gemini AI và Google Drive Sync
+  async warmupWorker(force = false) {
+    if (!OAUTH_WORKER_URL || !navigator.onLine) {
+      return this.workerHealth;
+    }
+
+    const now = Date.now();
+    if (!force && this.workerHealth.ok && (now - this.lastWorkerWarmupAt) < WORKER_WARMUP_TTL_MS) {
+      return this.workerHealth;
+    }
+
+    if (this.workerWarmupPromise) {
+      return this.workerWarmupPromise;
+    }
+
+    this.workerWarmupPromise = (async () => {
+      const pingOnce = async (timeoutMs) => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+          const res = await fetch(`${OAUTH_WORKER_URL}/health`, {
+            method: 'GET',
+            cache: 'no-store',
+            signal: controller.signal
+          });
+          if (!res.ok) return null;
+          return await res.json();
+        } catch {
+          return null;
+        } finally {
+          clearTimeout(timer);
+        }
+      };
+
+      // Thử ping lần 1 (6s), nếu cold-start chậm thì retry thêm 1 lần nữa (8s)
+      let data = await pingOnce(6000);
+      if (!data && navigator.onLine) {
+        data = await pingOnce(8000);
+      }
+
+      if (data && data.ok) {
+        this.workerHealth = {
+          ok: true,
+          configured: Boolean(data.configured),
+          geminiConfigured: Boolean(data.geminiConfigured)
+        };
+        this.lastWorkerWarmupAt = Date.now();
+        window.dispatchEvent(new CustomEvent('worker-status-updated', { detail: this.workerHealth }));
+
+        // Chủ động gia hạn access_token ngầm ngay khi Worker thức dậy nếu đã kết nối Drive
+        if (this.isConnected() && !this.getAccessToken() && this.hasRefreshToken()) {
+          await this.refreshTokenViaWorker();
+        }
+      }
+
+      return this.workerHealth;
+    })().finally(() => {
+      this.workerWarmupPromise = null;
+    });
+
+    return this.workerWarmupPromise;
+  },
+
+  // Kiểm tra xem đã đủ điều kiện chạy Auto-Sync nền chưa (tối thiểu 1 giờ kể từ lần đồng bộ gần nhất)
+  shouldRunBackgroundAutoSync() {
+    if (!navigator.onLine) return false;
+    if (!this.isConnected()) return false;
+    if (this.manualSyncInProgress || this.autoSyncPromise) return false;
+
+    const lastAuto = parseInt(localStorage.getItem(LAST_AUTO_SYNC_KEY) || '0', 10);
+    const lastSyncedIso = localStorage.getItem('google_drive_last_synced');
+    const lastSyncedMs = lastSyncedIso ? new Date(lastSyncedIso).getTime() : 0;
+    const latestSyncMs = Math.max(
+      Number.isFinite(lastAuto) ? lastAuto : 0,
+      Number.isFinite(lastSyncedMs) ? lastSyncedMs : 0
+    );
+
+    if (latestSyncMs > 0 && (Date.now() - latestSyncMs) < AUTO_SYNC_INTERVAL_MS) {
+      return false;
+    }
+
+    return true;
+  },
+
+  // Đánh dấu bắt đầu thao tác Sync thủ công: ưu tiên cao hơn Auto-sync, preempt hoặc chờ gọn nếu Auto-sync đang ghi
+  async beginManualSync() {
+    this.manualSyncInProgress = true;
+    this.abortAutoSyncRequested = true;
+
+    if (this.autoSyncPromise) {
+      // Fallback an toàn: chờ Auto-sync hiện tại thoát sớm hoặc hoàn tất ghi DB (tối đa 8 giây) để tránh xung đột Dexie/Drive
+      await Promise.race([
+        this.autoSyncPromise.catch(() => {}),
+        new Promise((resolve) => setTimeout(resolve, 8000))
+      ]);
+    }
+  },
+
+  endManualSync() {
+    this.manualSyncInProgress = false;
+    this.abortAutoSyncRequested = false;
+  },
+
+  // Auto-sync Backup chạy ngầm (tối thiểu 1 giờ/lần, không bật popup, nhường quyền ngay nếu người dùng bấm Sync thủ công)
+  async runBackgroundAutoSync() {
+    if (!this.shouldRunBackgroundAutoSync()) {
+      return { skipped: true };
+    }
+
+    this.abortAutoSyncRequested = false;
+
+    this.autoSyncPromise = (async () => {
+      try {
+        // 1. Đảm bảo có token hợp lệ hoàn toàn ngầm (không mở popup)
+        const token = await this.ensureValidToken();
+        if (!token || this.abortAutoSyncRequested || this.manualSyncInProgress) {
+          return { skipped: true, reason: 'preempted_or_no_token' };
+        }
+
+        // 2. Đối chiếu chênh lệch xe trước khi tự động gộp
+        const checkResult = await this.inspectDiscrepancies();
+        if (this.abortAutoSyncRequested || this.manualSyncInProgress) {
+          return { skipped: true, reason: 'preempted_before_write' };
+        }
+
+        // 3. Nếu phát hiện chênh lệch xe (có xe xóa/thêm ở máy khác) -> dừng an toàn, không tự ý xóa/ghi đè ngầm
+        if (checkResult.discrepancies && checkResult.discrepancies.length > 0) {
+          localStorage.setItem(LAST_AUTO_SYNC_KEY, Date.now().toString());
+          localStorage.setItem('google_drive_unsynced_changes', 'true');
+          window.dispatchEvent(new CustomEvent('unsynced-changes-updated'));
+          return { skipped: true, reason: 'discrepancies_need_manual_review' };
+        }
+
+        // 4. Không có chênh lệch -> tự động hợp nhất và sao lưu ngầm
+        const result = await this.executeMergeWithDecisions(checkResult.cloudData, checkResult.localData, []);
+        localStorage.setItem(LAST_AUTO_SYNC_KEY, Date.now().toString());
+        return { synced: true, result };
+      } catch (err) {
+        console.warn('Background auto-sync skipped:', err?.message || err);
+        return { skipped: true, error: err?.message };
+      } finally {
+        this.autoSyncPromise = null;
+      }
+    })();
+
+    return this.autoSyncPromise;
+  },
+
   // Kiểm tra xem app có đang bật chế độ gia hạn tự động qua Cloudflare Worker không
   isWorkerAuthEnabled() {
     return Boolean(OAUTH_WORKER_URL);
@@ -594,6 +753,7 @@ export const googleDriveService = {
     localStorage.removeItem('google_drive_last_synced');
     localStorage.removeItem('google_drive_last_synced_cloud_timestamp');
     localStorage.removeItem('google_drive_unsynced_changes');
+    localStorage.removeItem(LAST_AUTO_SYNC_KEY);
     window.dispatchEvent(new CustomEvent('google-drive-logout'));
   },
 
@@ -1062,6 +1222,7 @@ export async function executeSmartMergeWithDecisions(cloudData, localData, decis
   const syncTime = mergedPayload.timestamp;
   localStorage.setItem('google_drive_last_synced', syncTime);
   localStorage.setItem('google_drive_last_synced_cloud_timestamp', syncTime);
+  localStorage.setItem(LAST_AUTO_SYNC_KEY, Date.now().toString());
   localStorage.removeItem('google_drive_unsynced_changes');
 
   window.dispatchEvent(new CustomEvent('google-drive-sync-success', { detail: syncTime }));

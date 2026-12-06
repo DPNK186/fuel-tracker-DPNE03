@@ -57,6 +57,7 @@ export function prepareOdoImageForAI(img, cropBox, options = {}) {
 
 /**
  * Gửi ảnh vùng ODO đã cắt lên Cloudflare Worker để Gemini Vision AI đọc số
+ * Có cơ chế tự thử lại 1 lần nếu Worker vừa cold-start hoặc gặp lỗi mạng thoáng qua
  */
 export async function recognizeOdoWithAI(base64, mimeType = 'image/jpeg') {
   if (!OAUTH_WORKER_URL) {
@@ -65,41 +66,55 @@ export async function recognizeOdoWithAI(base64, mimeType = 'image/jpeg') {
     throw err;
   }
 
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 15000);
+  const attemptRequest = async (timeoutMs) => {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      const res = await fetch(`${OAUTH_WORKER_URL}/ocr-odo`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageBase64: base64, mimeType }),
+        signal: controller.signal
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const err = new Error(data.error || `Lỗi AI OCR (HTTP ${res.status})`);
+        err.code = data.code || (res.status === 429 ? 'quota_exceeded' : 'ai_error');
+        err.status = res.status;
+        throw err;
+      }
+
+      const value = (data.odo || '').toString().replace(/[^0-9]/g, '');
+      return {
+        value,
+        candidates: value ? [value] : [],
+        confidence: typeof data.confidence === 'number' ? data.confidence : (value ? 90 : 0),
+        engine: 'gemini'
+      };
+    } catch (err) {
+      if (err.name === 'AbortError') {
+        const timeoutErr = new Error('Quá thời gian chờ phản hồi từ Gemini AI');
+        timeoutErr.code = 'timeout';
+        throw timeoutErr;
+      }
+      throw err;
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  };
 
   try {
-    const res = await fetch(`${OAUTH_WORKER_URL}/ocr-odo`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ imageBase64: base64, mimeType }),
-      signal: controller.signal
-    });
-
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const err = new Error(data.error || `Lỗi AI OCR (HTTP ${res.status})`);
-      err.code = data.code || (res.status === 429 ? 'quota_exceeded' : 'ai_error');
-      err.status = res.status;
-      throw err;
+    return await attemptRequest(15000);
+  } catch (firstErr) {
+    // Chỉ retry 1 lần cho lỗi mạng / timeout / 5xx (không retry 400/403/413/429)
+    const isTransient = !firstErr.status || firstErr.status >= 500 || firstErr.code === 'timeout';
+    if (isTransient && navigator.onLine) {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      return await attemptRequest(18000);
     }
-
-    const value = (data.odo || '').toString().replace(/[^0-9]/g, '');
-    return {
-      value,
-      candidates: value ? [value] : [],
-      confidence: typeof data.confidence === 'number' ? data.confidence : (value ? 90 : 0),
-      engine: 'gemini'
-    };
-  } catch (err) {
-    if (err.name === 'AbortError') {
-      const timeoutErr = new Error('Quá thời gian chờ phản hồi từ Gemini AI');
-      timeoutErr.code = 'timeout';
-      throw timeoutErr;
-    }
-    throw err;
-  } finally {
-    clearTimeout(timeoutId);
+    throw firstErr;
   }
 }
 

@@ -21,6 +21,7 @@ import {
   preprocessOdoCanvas,
   recognizeOdoFromCanvas
 } from '../services/odoOcr';
+import { googleDriveService } from '../services/googleDrive';
 
 const ASPECT_RATIO = 5; // Ô chữ nhật tỉ lệ cố định 5:1 (Rộng : Cao)
 const DEFAULT_CENTER = { cx: 0.5, cy: 0.5 };
@@ -108,8 +109,12 @@ export default function OdoScannerModal({ isOpen, onClose, onConfirm, accentColo
   useEffect(() => {
     if (!isOpen) {
       resetState();
+    } else if (aiSupported && navigator.onLine) {
+      // Đảm bảo Cloudflare Worker thức sẵn ngay khi mở modal quét ODO
+      setScanMode('ai');
+      googleDriveService.warmupWorker();
     }
-  }, [isOpen, resetState]);
+  }, [isOpen, resetState, aiSupported]);
 
   // Chạy gợi ý vị trí tâm số ODO bằng OCR offline (chỉ di chuyển khung nếu người dùng chưa tự chạm)
   const runAutoLocate = useCallback(async (imgEl, rot) => {

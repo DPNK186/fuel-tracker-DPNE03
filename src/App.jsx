@@ -170,6 +170,49 @@ export default function App() {
     };
   }, []);
 
+  // Online-first Bootstrap: Đánh thức Cloudflare Worker ngay khi mở app / có mạng / quay lại tab
+  // và tự động Auto-Sync Backup nền tối thiểu mỗi 1 giờ (chống spam, nhường quyền cho Sync thủ công)
+  useEffect(() => {
+    let cancelled = false;
+
+    const bootstrapOnlineServices = async (forceWarmup = false) => {
+      if (cancelled || !navigator.onLine) return;
+      await googleDriveService.warmupWorker(forceWarmup);
+      if (cancelled) return;
+      await googleDriveService.runBackgroundAutoSync();
+    };
+
+    // Chạy ngay khi khởi động app
+    bootstrapOnlineServices(true);
+
+    const handleOnline = () => {
+      bootstrapOnlineServices(true);
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        bootstrapOnlineServices(false);
+      }
+    };
+
+    window.addEventListener('online', handleOnline);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    // Kiểm tra định kỳ mỗi 15 phút nếu người dùng để mở app liên tục (chỉ sync thực tế khi đã đủ >= 1 giờ)
+    const autoSyncCheckTimer = setInterval(() => {
+      if (document.visibilityState === 'visible' && navigator.onLine) {
+        googleDriveService.runBackgroundAutoSync();
+      }
+    }, 15 * 60 * 1000);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('online', handleOnline);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      clearInterval(autoSyncCheckTimer);
+    };
+  }, []);
+
   // Thiết lập xe hiện hành mặc định khi tải trang hoặc khi danh sách xe thay đổi
   useEffect(() => {
     if (vehicles && vehicles.length > 0) {

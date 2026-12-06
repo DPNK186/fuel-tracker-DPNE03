@@ -89,47 +89,65 @@ export default function SyncBackup() {
     }
   };
 
-  // Hàm trợ giúp bọc tác vụ yêu cầu Token: tự động gia hạn ngầm trước, chỉ mở popup nếu thực sự cần
+  // Hàm trợ giúp bọc tác vụ Sync thủ công:
+  // - Luôn được phép chạy bất kể vừa auto-sync xong (bỏ qua throttle 1h)
+  // - Ưu tiên cao hơn Auto-sync: nếu Auto-sync đang chạy sẽ preempt/chờ gọn rồi chạy tiếp phiên thủ công
   const executeWithToken = async (actionFn) => {
     setLoading(true);
-    let token = googleDriveService.getAccessToken();
-
-    if (!token && googleDriveService.isConnected()) {
-      showStatus('Đang gia hạn phiên đăng nhập...', 'info');
-      token = await googleDriveService.ensureValidToken();
-    }
-
-    if (token) {
-      setReauthRequired(false);
-      try {
-        await actionFn();
-      } catch (err) {
-        console.error(err);
-        showStatus('Thất bại: ' + err.message, 'error');
-      } finally {
-        setLoading(false);
+    try {
+      if (googleDriveService.autoSyncPromise) {
+        showStatus('Đang hoàn tất đồng bộ nền trước khi đồng bộ thủ công...', 'info');
       }
-    } else {
-      setLoading(false);
-      showStatus('Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.', 'info');
-      setReauthRequired(true);
+      await googleDriveService.beginManualSync();
 
-      const handleSuccess = async () => {
-        window.removeEventListener('google-drive-login-success', handleSuccess);
+      let token = googleDriveService.getAccessToken();
+
+      if (!token && googleDriveService.isConnected()) {
+        showStatus('Đang gia hạn phiên đăng nhập...', 'info');
+        token = await googleDriveService.ensureValidToken();
+      }
+
+      if (token) {
+        setReauthRequired(false);
         try {
-          setLoading(true);
-          showStatus('Đang đồng bộ...', 'info');
           await actionFn();
         } catch (err) {
           console.error(err);
           showStatus('Thất bại: ' + err.message, 'error');
         } finally {
+          googleDriveService.endManualSync();
           setLoading(false);
         }
-      };
-      window.addEventListener('google-drive-login-success', handleSuccess);
+      } else {
+        googleDriveService.endManualSync();
+        setLoading(false);
+        showStatus('Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.', 'info');
+        setReauthRequired(true);
 
-      googleDriveService.login();
+        const handleSuccess = async () => {
+          window.removeEventListener('google-drive-login-success', handleSuccess);
+          try {
+            setLoading(true);
+            await googleDriveService.beginManualSync();
+            showStatus('Đang đồng bộ...', 'info');
+            await actionFn();
+          } catch (err) {
+            console.error(err);
+            showStatus('Thất bại: ' + err.message, 'error');
+          } finally {
+            googleDriveService.endManualSync();
+            setLoading(false);
+          }
+        };
+        window.addEventListener('google-drive-login-success', handleSuccess);
+
+        googleDriveService.login();
+      }
+    } catch (err) {
+      googleDriveService.endManualSync();
+      setLoading(false);
+      console.error(err);
+      showStatus('Thất bại: ' + err.message, 'error');
     }
   };
 
@@ -409,9 +427,9 @@ export default function SyncBackup() {
                       </span>
                     )}
                   </p>
-                  <p className="text-xs text-slate-500 mt-1">
+                  <p className="text-xs text-slate-400 mt-1">
                     {isWorkerAutoRefresh
-                      ? 'Phiên đăng nhập tự động gia hạn ngầm qua Cloudflare Worker'
+                      ? 'Tự động gia hạn & đồng bộ ngầm mỗi 1 giờ (vẫn ưu tiên đồng bộ thủ công ngay khi bấm)'
                       : 'Sao lưu thủ công & Hợp nhất an toàn vào thư mục riêng tư'}
                   </p>
                   <p className="text-xs text-brand-400 mt-2 bg-brand-500/5 py-1 px-3 rounded-lg border border-brand-500/10 inline-block font-medium">
@@ -529,12 +547,12 @@ export default function SyncBackup() {
         <div className="flex items-center gap-3 text-xs">
           <div>
             <span className="text-slate-500">Phiên bản: </span>
-            <span className="text-brand-400 font-semibold font-mono bg-brand-500/10 px-2 py-0.5 rounded border border-brand-500/10">v1.3.7</span>
+            <span className="text-brand-400 font-semibold font-mono bg-brand-500/10 px-2 py-0.5 rounded border border-brand-500/10">v1.3.8</span>
           </div>
           <div className="h-3 w-[1px] bg-slate-800"></div>
           <div>
             <span className="text-slate-500">Cập nhật: </span>
-            <span className="text-slate-300 font-medium">03/12/2026 08:20</span>
+            <span className="text-slate-300 font-medium">06/12/2026 19:22</span>
           </div>
         </div>
         <div className="text-[10px] text-slate-500 font-semibold pt-2 border-t border-slate-800/60 w-full mt-1">
