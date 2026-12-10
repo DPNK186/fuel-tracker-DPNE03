@@ -2,6 +2,22 @@
 
 Tất cả các thay đổi quan trọng của dự án sẽ được ghi nhận tại đây.
 
+## 🚀 [1.4.0] - 2026-12-10
+
+### Added & Improved (Tab Tiện ích, Chuẩn hóa Chi phí AI & Thanh điều hướng 5 Tab)
+
+- **Thêm menu thứ 5 — Tab Tiện ích (`UtilitiesView.jsx`, `vehicleUtilities.js`):**
+  - **Gợi ý Áp suất lốp trước / sau:** Tự động nhận diện phân khúc từ xe đang chọn, hỗ trợ tùy chỉnh trọng lượng không tải, số người ngồi/tải trọng và nhu cầu di chuyển (đi phố êm ái / tiêu chuẩn / đi xa - cao tốc), chuyển nhanh đơn vị `kg/cm²` ↔ `PSI` (100% offline), kèm tùy chọn tra cứu sâu theo dòng xe bằng Gemini AI (có cache 30 ngày).
+  - **Gợi ý Mốc bảo dưỡng theo ODO & lịch sử:** Tự động đọc ODO hiện tại và đối chiếu lịch sử chi phí (hỗ trợ cả thẻ chuẩn mới lẫn nhận diện từ khóa cho dữ liệu cũ), hiển thị trạng thái **Quá hạn / Sắp đến / Ổn định** cùng nút **Ghi nhận** mở nhanh sang biểu mẫu Chi phí.
+- **Chuẩn hóa dữ liệu Chi phí bằng Gemini AI (`ExpenseForm.jsx`, `aiAssistant.js`):**
+  - Bổ sung nút **Chuẩn hóa AI** giúp tự động phân loại danh mục, bóc tách số tiền/ODO, chuẩn hóa ghi chú tiếng Việt và gắn thẻ `maintenanceItems` đồng bộ trực tiếp với tab Tiện ích.
+  - Bổ sung dãy chip chọn nhanh hạng mục bảo dưỡng hoạt động 100% offline và hiển thị thẻ bảo dưỡng trên danh sách lịch sử chi phí (tương thích ngược hoàn toàn với Google Drive Sync).
+- **Mở rộng & Gia cố bảo mật Cloudflare Worker (`cloudflare-worker/oauth-worker.js`):**
+  - Thêm 2 endpoint `POST /normalize-expense` và `POST /vehicle-advice` dùng Gemini API.
+  - Áp dụng lớp bảo vệ chống **Prompt Injection** & lạm dụng quota miễn phí: Rate Limiting theo IP (`8 req/phút`, `30 req/ngày` qua `caches.default`), Edge Cache 24h cho tra cứu áp suất lốp, tách `system_instruction`, allowlist tham số, ép `responseSchema` + `maxOutputTokens` thấp và hậu kiểm kết quả phía server.
+- **Tối ưu Thanh điều hướng đáy 5 Tab (`App.jsx`):**
+  - Nâng cấp lên 5 tab (`Tổng quan · Đổ xăng · Chi phí · Tiện ích · Đồng bộ`), **chỉ hiển thị chữ cho tab đang chọn** dạng pill nổi bật, 4 tab còn lại hiển thị Icon gọn gàng với vùng chạm tối thiểu `48×48px`.
+
 ## 🚀 [1.3.8] - 2026-12-06
 
 ### Added & Improved (Online-first Warm-up & Auto-Sync Nền)

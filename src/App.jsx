@@ -4,6 +4,7 @@ import { db } from './db/db';
 import Dashboard from './components/Dashboard';
 import RefuelingForm from './components/RefuelingForm';
 import ExpenseForm from './components/ExpenseForm';
+import UtilitiesView from './components/UtilitiesView';
 import SyncBackup from './components/SyncBackup';
 import { useRegisterSW } from 'virtual:pwa-register/react'; // Import hook đăng ký SW chủ động
 import { googleDriveService, importToDB, normalizePlate, trackDeletedVehicle } from './services/googleDrive';
@@ -11,6 +12,7 @@ import {
   LayoutDashboard, 
   Fuel, 
   Wrench, 
+  Gauge,
   Cloud, 
   Car, 
   Bike, 
@@ -31,9 +33,10 @@ export default function App() {
   const [showVehicleModal, setShowVehicleModal] = useState(false);
   const [showAddEditVehicleModal, setShowAddEditVehicleModal] = useState(false);
 
-  // Điều phối mở rộng form
+  // Điều phối mở rộng form & prefill chi phí bảo dưỡng từ tab Tiện ích
   const [expandRefuel, setExpandRefuel] = useState(false);
   const [expandExpense, setExpandExpense] = useState(false);
+  const [expensePrefill, setExpensePrefill] = useState(null);
 
   // Đồng bộ Google Drive
   const [syncState, setSyncState] = useState('idle'); // 'idle' | 'syncing' | 'success' | 'error'
@@ -612,7 +615,19 @@ export default function App() {
           <ExpenseForm 
             currentVehicleId={currentVehicleId}
             expandForm={expandExpense} 
-            setExpandForm={setExpandExpense} 
+            setExpandForm={setExpandExpense}
+            prefillData={expensePrefill}
+            onClearPrefill={() => setExpensePrefill(null)}
+          />
+        )}
+        {activeTab === 'utilities' && (
+          <UtilitiesView
+            currentVehicleId={currentVehicleId}
+            onLogMaintenance={(prefill) => {
+              setExpensePrefill(prefill);
+              setExpandExpense(true);
+              setActiveTab('expenses');
+            }}
           />
         )}
         {activeTab === 'sync' && <SyncBackup />}
@@ -706,59 +721,102 @@ export default function App() {
         </div>
       )}
 
-      {/* Navigation Tabbar */}
+      {/* Navigation Tabbar (5 mục — chỉ hiện nhãn chữ cho tab đang chọn) */}
       <nav aria-label="Điều hướng chính" className="fixed bottom-0 left-0 right-0 max-w-md sm:max-w-xl md:max-w-2xl mx-auto bg-slate-950/95 backdrop-blur-md border-t border-slate-800 rounded-t-3xl tab-bar-safe z-50">
-        <div className="grid grid-cols-4 pt-1.5 px-2">
+        <div className="flex items-center justify-around gap-1 pt-2 px-2">
           {/* Dashboard Tab */}
           <button
             type="button"
             onClick={() => setActiveTab('dashboard')}
+            aria-label="Tổng quan"
+            title="Tổng quan"
             aria-current={activeTab === 'dashboard' ? 'page' : undefined}
-            className={`min-h-[48px] flex flex-col items-center justify-center py-1 rounded-2xl transition-colors ${
-              activeTab === 'dashboard' ? 'text-brand-400 bg-brand-400/10' : 'text-slate-400 hover:text-slate-200'
+            className={`min-h-[48px] min-w-[48px] flex items-center justify-center gap-1.5 rounded-2xl transition-all duration-200 ${
+              activeTab === 'dashboard'
+                ? 'px-3.5 text-brand-400 bg-brand-400/15 border border-brand-400/25'
+                : 'px-2 text-slate-400 hover:text-slate-200 border border-transparent'
             }`}
           >
-            <LayoutDashboard className="w-5 h-5 mb-0.5" />
-            <span className="text-[11px] font-semibold">Tổng quan</span>
+            <LayoutDashboard className="w-5 h-5 flex-shrink-0" />
+            {activeTab === 'dashboard' && (
+              <span className="text-xs font-bold whitespace-nowrap">Tổng quan</span>
+            )}
           </button>
 
           {/* Refuel Tab */}
           <button
             type="button"
             onClick={() => setActiveTab('refueling')}
+            aria-label="Đổ xăng"
+            title="Đổ xăng"
             aria-current={activeTab === 'refueling' ? 'page' : undefined}
-            className={`min-h-[48px] flex flex-col items-center justify-center py-1 rounded-2xl transition-colors ${
-              activeTab === 'refueling' ? 'text-brand-400 bg-brand-400/10' : 'text-slate-400 hover:text-slate-200'
+            className={`min-h-[48px] min-w-[48px] flex items-center justify-center gap-1.5 rounded-2xl transition-all duration-200 ${
+              activeTab === 'refueling'
+                ? 'px-3.5 text-brand-400 bg-brand-400/15 border border-brand-400/25'
+                : 'px-2 text-slate-400 hover:text-slate-200 border border-transparent'
             }`}
           >
-            <Fuel className="w-5 h-5 mb-0.5" />
-            <span className="text-[11px] font-semibold">Đổ xăng</span>
+            <Fuel className="w-5 h-5 flex-shrink-0" />
+            {activeTab === 'refueling' && (
+              <span className="text-xs font-bold whitespace-nowrap">Đổ xăng</span>
+            )}
           </button>
 
           {/* Expense Tab */}
           <button
             type="button"
             onClick={() => setActiveTab('expenses')}
+            aria-label="Chi phí"
+            title="Chi phí"
             aria-current={activeTab === 'expenses' ? 'page' : undefined}
-            className={`min-h-[48px] flex flex-col items-center justify-center py-1 rounded-2xl transition-colors ${
-              activeTab === 'expenses' ? 'text-rose-400 bg-rose-400/10' : 'text-slate-400 hover:text-slate-200'
+            className={`min-h-[48px] min-w-[48px] flex items-center justify-center gap-1.5 rounded-2xl transition-all duration-200 ${
+              activeTab === 'expenses'
+                ? 'px-3.5 text-rose-400 bg-rose-400/15 border border-rose-400/25'
+                : 'px-2 text-slate-400 hover:text-slate-200 border border-transparent'
             }`}
           >
-            <Wrench className="w-5 h-5 mb-0.5" />
-            <span className="text-[11px] font-semibold">Chi phí</span>
+            <Wrench className="w-5 h-5 flex-shrink-0" />
+            {activeTab === 'expenses' && (
+              <span className="text-xs font-bold whitespace-nowrap">Chi phí</span>
+            )}
+          </button>
+
+          {/* Utilities Tab */}
+          <button
+            type="button"
+            onClick={() => setActiveTab('utilities')}
+            aria-label="Tiện ích"
+            title="Tiện ích"
+            aria-current={activeTab === 'utilities' ? 'page' : undefined}
+            className={`min-h-[48px] min-w-[48px] flex items-center justify-center gap-1.5 rounded-2xl transition-all duration-200 ${
+              activeTab === 'utilities'
+                ? 'px-3.5 text-sky-400 bg-sky-400/15 border border-sky-400/25'
+                : 'px-2 text-slate-400 hover:text-slate-200 border border-transparent'
+            }`}
+          >
+            <Gauge className="w-5 h-5 flex-shrink-0" />
+            {activeTab === 'utilities' && (
+              <span className="text-xs font-bold whitespace-nowrap">Tiện ích</span>
+            )}
           </button>
 
           {/* Cloud Sync Tab */}
           <button
             type="button"
             onClick={() => setActiveTab('sync')}
+            aria-label="Đồng bộ"
+            title="Đồng bộ"
             aria-current={activeTab === 'sync' ? 'page' : undefined}
-            className={`min-h-[48px] flex flex-col items-center justify-center py-1 rounded-2xl transition-colors ${
-              activeTab === 'sync' ? 'text-brand-400 bg-brand-400/10' : 'text-slate-400 hover:text-slate-200'
+            className={`min-h-[48px] min-w-[48px] flex items-center justify-center gap-1.5 rounded-2xl transition-all duration-200 ${
+              activeTab === 'sync'
+                ? 'px-3.5 text-brand-400 bg-brand-400/15 border border-brand-400/25'
+                : 'px-2 text-slate-400 hover:text-slate-200 border border-transparent'
             }`}
           >
-            <Cloud className="w-5 h-5 mb-0.5" />
-            <span className="text-[11px] font-semibold">Đồng bộ</span>
+            <Cloud className="w-5 h-5 flex-shrink-0" />
+            {activeTab === 'sync' && (
+              <span className="text-xs font-bold whitespace-nowrap">Đồng bộ</span>
+            )}
           </button>
         </div>
       </nav>

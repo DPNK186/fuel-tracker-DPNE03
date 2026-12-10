@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
-import { Wrench, Calendar, Compass, Coins, PlusCircle, Trash2, Edit2, Camera, Image as ImageIcon, ScanLine, X } from 'lucide-react';
+import { Wrench, Calendar, Compass, Coins, PlusCircle, Trash2, Edit2, Camera, Image as ImageIcon, ScanLine, X, Sparkles, Loader2, Check } from 'lucide-react';
 import OdoScannerModal from './OdoScannerModal';
+import { getMaintenanceCatalogForVehicle, MAINTENANCE_CATALOG } from '../data/vehicleUtilities';
+import { normalizeExpenseWithAI, isAiAssistantAvailable } from '../services/aiAssistant';
 
 const CATEGORIES = [
   'Bảo dưỡng',
@@ -14,7 +16,7 @@ const CATEGORIES = [
   'Khác'
 ];
 
-export default function ExpenseForm({ currentVehicleId, expandForm, setExpandForm }) {
+export default function ExpenseForm({ currentVehicleId, expandForm, setExpandForm, prefillData, onClearPrefill }) {
   const vehicles = useLiveQuery(() => db.vehicles.toArray());
   const expenses = useLiveQuery(() => db.expenses.orderBy('date').reverse().toArray());
 
@@ -24,12 +26,50 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
   const [amount, setAmount] = useState('');
   const [odometer, setOdometer] = useState('');
   const [notes, setNotes] = useState('');
+  const [maintenanceItems, setMaintenanceItems] = useState([]);
   const [image, setImage] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [zoomedImage, setZoomedImage] = useState(null);
   const [showOdoScanner, setShowOdoScanner] = useState(false);
 
+  // State chuẩn hóa dữ liệu bằng Gemini AI
+  const [aiNormalizing, setAiNormalizing] = useState(false);
+  const [aiStatus, setAiStatus] = useState(null); // { type: 'success' | 'error', text: string }
+  const lastNormalizedNotesRef = useRef('');
+
   const dateInputRef = useRef(null);
+
+  // Xe đang chọn trên form
+  const selectedVehicle = useMemo(() => {
+    if (!vehicles || vehicles.length === 0) return null;
+    return vehicles.find((v) => v.id.toString() === vehicleId.toString()) || vehicles[0];
+  }, [vehicles, vehicleId]);
+
+  const maintenanceCatalog = useMemo(
+    () => getMaintenanceCatalogForVehicle(selectedVehicle),
+    [selectedVehicle]
+  );
+
+  // Áp dụng dữ liệu điền sẵn khi đi từ tab Tiện ích (Ghi nhận bảo dưỡng)
+  useEffect(() => {
+    if (!prefillData) return;
+    setEditingId(null);
+    if (prefillData.category && CATEGORIES.includes(prefillData.category)) {
+      setCategory(prefillData.category);
+    }
+    if (prefillData.odometer) {
+      setOdometer(prefillData.odometer.toString());
+    }
+    if (prefillData.notes) {
+      setNotes(prefillData.notes);
+    }
+    if (Array.isArray(prefillData.maintenanceItems)) {
+      setMaintenanceItems(prefillData.maintenanceItems);
+    }
+    setAiStatus(null);
+    setExpandForm(true);
+    if (onClearPrefill) onClearPrefill();
+  }, [prefillData, setExpandForm, onClearPrefill]);
 
   // Đồng bộ mặc định xe của Form theo xe hiện hành được chọn ngoài Header
   useEffect(() => {
@@ -84,6 +124,67 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
     e.target.value = '';
   };
 
+  const toggleMaintenanceItem = (id) => {
+    setMaintenanceItems((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleNormalizeWithAI = async () => {
+    const trimmed = notes.trim();
+    if (trimmed.length < 3) {
+      setAiStatus({ type: 'error', text: 'Hãy nhập mô tả chi phí (VD: thay nhot 150k + loc gio 80k) rồi bấm Chuẩn hóa.' });
+      return;
+    }
+
+    if (lastNormalizedNotesRef.current === trimmed) {
+      setAiStatus({ type: 'success', text: 'Nội dung này vừa được chuẩn hóa rồi.' });
+      return;
+    }
+
+    setAiNormalizing(true);
+    setAiStatus(null);
+    try {
+      const res = await normalizeExpenseWithAI({
+        notes: trimmed,
+        category,
+        amount: amount || null,
+        odometer: odometer || null,
+        vehicleName: selectedVehicle?.name || '',
+        vehicleType: selectedVehicle?.type || 'Motorcycle'
+      });
+
+      if (res.category && CATEGORIES.includes(res.category)) {
+        setCategory(res.category);
+      }
+      if (res.normalizedNotes) {
+        setNotes(res.normalizedNotes);
+        lastNormalizedNotesRef.current = res.normalizedNotes.trim();
+      }
+      if (!amount && res.amount) {
+        setAmount(res.amount.toString());
+      }
+      if (!odometer && res.odometer) {
+        setOdometer(res.odometer.toString());
+      }
+      if (Array.isArray(res.maintenanceItems) && res.maintenanceItems.length > 0) {
+        setMaintenanceItems((prev) => Array.from(new Set([...prev, ...res.maintenanceItems])));
+      }
+
+      const tagCount = Array.isArray(res.maintenanceItems) ? res.maintenanceItems.length : 0;
+      setAiStatus({
+        type: 'success',
+        text: tagCount > 0
+          ? `Đã chuẩn hóa dữ liệu & gắn ${tagCount} hạng mục bảo dưỡng.`
+          : 'Đã chuẩn hóa danh mục và ghi chú bằng Gemini AI.'
+      });
+    } catch (err) {
+      setAiStatus({ type: 'error', text: err.message || 'Không thể chuẩn hóa bằng AI lúc này.' });
+    } finally {
+      setAiNormalizing(false);
+    }
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!vehicleId || !amount || !category) {
@@ -98,6 +199,10 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
       amount: parseFloat(amount),
       odometer: odometer ? parseInt(odometer) : null,
       notes,
+      maintenanceItems:
+        (category === 'Bảo dưỡng' || category === 'Sửa chữa') && maintenanceItems.length > 0
+          ? maintenanceItems
+          : [],
       image
     };
 
@@ -113,6 +218,9 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
       setAmount('');
       setOdometer('');
       setNotes('');
+      setMaintenanceItems([]);
+      setAiStatus(null);
+      lastNormalizedNotesRef.current = '';
       setImage(null);
       setCategory(CATEGORIES[0]);
       setDate(new Date().toISOString().split('T')[0]);
@@ -134,6 +242,9 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
     setAmount(log.amount.toString());
     setOdometer(log.odometer ? log.odometer.toString() : '');
     setNotes(log.notes || '');
+    setMaintenanceItems(Array.isArray(log.maintenanceItems) ? log.maintenanceItems : []);
+    setAiStatus(null);
+    lastNormalizedNotesRef.current = '';
     setImage(log.image || null);
     setExpandForm(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -319,14 +430,81 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
             </div>
 
             <div className="flex flex-col">
-              <label className="text-xs text-slate-400 font-medium mb-1 pl-1">Ghi chú</label>
+              <div className="flex items-center justify-between gap-2 mb-1 pl-1">
+                <label className="text-xs text-slate-400 font-medium">Ghi chú</label>
+                {isAiAssistantAvailable() && (
+                  <button
+                    type="button"
+                    onClick={handleNormalizeWithAI}
+                    disabled={aiNormalizing || notes.trim().length < 3}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-lg bg-brand-400/15 hover:bg-brand-400/25 border border-brand-400/30 text-brand-300 disabled:opacity-40 transition active:scale-95"
+                    title="Dùng Gemini AI chuẩn hóa danh mục, số tiền, ODO, ghi chú và gắn thẻ bảo dưỡng"
+                  >
+                    {aiNormalizing ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        <span>Đang chuẩn hóa...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>Chuẩn hóa AI</span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
               <textarea
-                placeholder="Chi tiết chi phí (VD: Thay dầu nhớt Castrol, lọc gió)"
+                placeholder="Nhập tự do (VD: thay nhot motul 150k + loc gio 80k) rồi bấm Chuẩn hóa AI..."
                 value={notes}
-                onChange={(e) => setNotes(e.target.value)}
+                onChange={(e) => {
+                  setNotes(e.target.value);
+                  if (aiStatus) setAiStatus(null);
+                }}
+                maxLength={250}
                 className="glass-input h-20 resize-none focus:border-rose-500 focus:ring-rose-500/20"
               />
+              {aiStatus && (
+                <p
+                  className={`text-[11px] mt-1.5 px-2.5 py-1.5 rounded-lg border ${
+                    aiStatus.type === 'success'
+                      ? 'bg-brand-400/10 border-brand-400/25 text-brand-300'
+                      : 'bg-amber-500/10 border-amber-400/25 text-amber-300'
+                  }`}
+                >
+                  {aiStatus.text}
+                </p>
+              )}
             </div>
+
+            {/* Chọn nhanh hạng mục bảo dưỡng (Offline 1 chạm, đồng bộ với tab Tiện ích) */}
+            {(category === 'Bảo dưỡng' || category === 'Sửa chữa') && (
+              <div className="flex flex-col space-y-1.5">
+                <label className="text-xs text-slate-400 font-medium pl-1">
+                  Hạng mục bảo dưỡng (dùng để nhắc mốc ở tab Tiện ích)
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {maintenanceCatalog.map((item) => {
+                    const active = maintenanceItems.includes(item.id);
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => toggleMaintenanceItem(item.id)}
+                        className={`text-[11px] font-semibold px-2.5 py-1.5 rounded-xl border inline-flex items-center gap-1 transition active:scale-95 ${
+                          active
+                            ? 'bg-brand-400/15 border-brand-400/40 text-brand-300'
+                            : 'bg-surface-input border-slate-800 text-slate-300 hover:border-slate-700'
+                        }`}
+                      >
+                        {active && <Check className="w-3 h-3" />}
+                        <span>{item.shortLabel}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <button
               type="submit"
@@ -374,6 +552,22 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
                     <span>{formatDateToDisplay(log.date)}</span>
                     {log.odometer && <span>• ODO: {log.odometer.toLocaleString('vi-VN')} km</span>}
                   </div>
+                  {Array.isArray(log.maintenanceItems) && log.maintenanceItems.length > 0 && (
+                    <div className="flex flex-wrap gap-1 mt-1.5">
+                      {log.maintenanceItems.map((mId) => {
+                        const found = MAINTENANCE_CATALOG.find((c) => c.id === mId);
+                        if (!found) return null;
+                        return (
+                          <span
+                            key={mId}
+                            className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-brand-400/10 text-brand-300 border border-brand-400/25"
+                          >
+                            {found.shortLabel}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
                   {log.notes && (
                     <p className="text-xs italic text-slate-400 mt-1.5 bg-slate-900/70 p-2 rounded-lg truncate">
                       {log.notes}
