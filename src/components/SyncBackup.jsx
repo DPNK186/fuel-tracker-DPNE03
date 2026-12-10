@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { googleDriveService, importToDB, normalizePlate } from '../services/googleDrive';
+import { googleDriveService, importToDB, exportUtilitiesData, normalizePlate } from '../services/googleDrive';
 import { db } from '../db/db';
 import { 
   Cloud, 
@@ -175,7 +175,8 @@ export default function SyncBackup() {
       timestamp: new Date().toISOString(),
       vehicles,
       refuelings,
-      expenses
+      expenses,
+      utilitiesData: exportUtilitiesData()
     };
   };
 
@@ -547,12 +548,12 @@ export default function SyncBackup() {
         <div className="flex items-center gap-3 text-xs">
           <div>
             <span className="text-slate-500">Phiên bản: </span>
-            <span className="text-brand-400 font-semibold font-mono bg-brand-500/10 px-2 py-0.5 rounded border border-brand-500/10">v1.3.8</span>
+            <span className="text-brand-400 font-semibold font-mono bg-brand-500/10 px-2 py-0.5 rounded border border-brand-500/10">v1.4.2</span>
           </div>
           <div className="h-3 w-[1px] bg-slate-800"></div>
           <div>
             <span className="text-slate-500">Cập nhật: </span>
-            <span className="text-slate-300 font-medium">06/12/2026 19:22</span>
+            <span className="text-slate-300 font-medium">10/12/2026 09:52</span>
           </div>
         </div>
         <div className="text-[10px] text-slate-500 font-semibold pt-2 border-t border-slate-800/60 w-full mt-1">

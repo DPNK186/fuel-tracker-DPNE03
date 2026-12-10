@@ -7,7 +7,7 @@ import ExpenseForm from './components/ExpenseForm';
 import UtilitiesView from './components/UtilitiesView';
 import SyncBackup from './components/SyncBackup';
 import { useRegisterSW } from 'virtual:pwa-register/react'; // Import hook đăng ký SW chủ động
-import { googleDriveService, importToDB, normalizePlate, trackDeletedVehicle } from './services/googleDrive';
+import { googleDriveService, importToDB, exportUtilitiesData, normalizePlate, trackDeletedVehicle } from './services/googleDrive';
 import { 
   LayoutDashboard, 
   Fuel, 
@@ -1226,7 +1226,8 @@ export default function App() {
                       timestamp: new Date().toISOString(),
                       vehicles: localVehicles,
                       refuelings: localRefuelings,
-                      expenses: localExpenses
+                      expenses: localExpenses,
+                      utilitiesData: exportUtilitiesData()
                     };
                     await googleDriveService.backup(payload);
                     const syncTime = payload.timestamp;

@@ -119,6 +119,34 @@ export default function UtilitiesView({ currentVehicleId, onLogMaintenance }) {
   const [maintAiError, setMaintAiError] = useState('');
   const [maintAiAppliedMsg, setMaintAiAppliedMsg] = useState('');
 
+  // Lắng nghe đồng bộ dữ liệu Tiện ích từ Google Drive / khôi phục JSON
+  useEffect(() => {
+    const handleUtilitiesUpdated = () => {
+      try {
+        const rawIntervals = localStorage.getItem('maintenance_custom_intervals_v1');
+        setCustomIntervalsByVehicle(rawIntervals ? JSON.parse(rawIntervals) : {});
+      } catch {
+        // Bỏ qua
+      }
+      try {
+        const rawSpecs = localStorage.getItem('vehicle_extra_specs_v1');
+        setExtraSpecsByVehicle(rawSpecs ? JSON.parse(rawSpecs) : {});
+      } catch {
+        // Bỏ qua
+      }
+      if (activeVehicle) {
+        const cached = getCachedTireAdvice({ vehicleName: activeVehicle.name, vehicleType });
+        if (cached) {
+          setAiAdvice(cached);
+          setCustomWeightKg(cached.weightKg ? String(cached.weightKg) : '');
+        }
+      }
+    };
+
+    window.addEventListener('utilities-data-updated', handleUtilitiesUpdated);
+    return () => window.removeEventListener('utilities-data-updated', handleUtilitiesUpdated);
+  }, [activeVehicle, vehicleType]);
+
   // Tự động đồng bộ phân khúc, tải trọng & nạp cache AI áp suất lốp (nếu có) khi đổi xe
   useEffect(() => {
     setProfileId(detected.profileId);
@@ -206,6 +234,8 @@ export default function UtilitiesView({ currentVehicleId, onLogMaintenance }) {
       }
       try {
         localStorage.setItem('maintenance_custom_intervals_v1', JSON.stringify(next));
+        localStorage.setItem('google_drive_unsynced_changes', 'true');
+        window.dispatchEvent(new CustomEvent('unsynced-changes-updated'));
       } catch {
         // Bỏ qua nếu bộ nhớ đầy
       }
@@ -243,6 +273,8 @@ export default function UtilitiesView({ currentVehicleId, onLogMaintenance }) {
       const next = { ...prev, [vKey]: specs };
       try {
         localStorage.setItem('vehicle_extra_specs_v1', JSON.stringify(next));
+        localStorage.setItem('google_drive_unsynced_changes', 'true');
+        window.dispatchEvent(new CustomEvent('unsynced-changes-updated'));
       } catch {
         // Bỏ qua nếu bộ nhớ đầy
       }
@@ -262,6 +294,8 @@ export default function UtilitiesView({ currentVehicleId, onLogMaintenance }) {
       }
       try {
         localStorage.setItem('maintenance_custom_intervals_v1', JSON.stringify(next));
+        localStorage.setItem('google_drive_unsynced_changes', 'true');
+        window.dispatchEvent(new CustomEvent('unsynced-changes-updated'));
       } catch {
         // Bỏ qua nếu bộ nhớ đầy
       }

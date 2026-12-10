@@ -5,7 +5,6 @@ const OAUTH_WORKER_URL = (import.meta.env.VITE_OAUTH_WORKER_URL || 'https://fuel
 const AI_COOLDOWN_MS = 5000;
 const TIRE_CACHE_KEY = 'ai_tire_advice_cache_v2';
 const MAINTENANCE_CACHE_KEY = 'ai_maintenance_advice_cache_v1';
-const ADVICE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 ngày
 
 let lastAiCallAt = 0;
 
@@ -121,6 +120,8 @@ function writeCache(storageKey, cacheObj) {
       .sort((a, b) => (b[1]?.cachedAt || 0) - (a[1]?.cachedAt || 0))
       .slice(0, 25);
     localStorage.setItem(storageKey, JSON.stringify(Object.fromEntries(entries)));
+    localStorage.setItem('google_drive_unsynced_changes', 'true');
+    window.dispatchEvent(new CustomEvent('unsynced-changes-updated'));
   } catch {
     // Bỏ qua nếu bộ nhớ đầy
   }
@@ -132,14 +133,14 @@ export function getCachedTireAdvice({ vehicleName, vehicleType }) {
   const cacheKey = `${cleanName}|${vehicleType === 'Car' ? 'Car' : 'Motorcycle'}`;
   const cache = readCache(TIRE_CACHE_KEY);
   const entry = cache[cacheKey];
-  if (entry && entry.data?.matrix && Date.now() - entry.cachedAt < ADVICE_CACHE_TTL_MS) {
+  if (entry?.data?.matrix) {
     return { ...entry.data, fromCache: true };
   }
   return null;
 }
 
 /**
- * Tra cứu trọn bộ trọng lượng xe & ma trận áp suất lốp (tải × nhu cầu) bằng Gemini AI (cache 30 ngày)
+ * Tra cứu trọn bộ trọng lượng xe & ma trận áp suất lốp (tải × nhu cầu) bằng Gemini AI (cache vô thời hạn)
  */
 export async function fetchTireAdviceWithAI({ vehicleName, vehicleType, loadId, usageId, forceRefresh = false }) {
   const cleanName = (vehicleName || '').trim().slice(0, 80);
@@ -153,7 +154,7 @@ export async function fetchTireAdviceWithAI({ vehicleName, vehicleType, loadId, 
   const cacheKey = `${cleanName.toLowerCase()}|${normalizedType}`;
   const cache = readCache(TIRE_CACHE_KEY);
 
-  if (!forceRefresh && cache[cacheKey] && cache[cacheKey].data?.matrix && Date.now() - cache[cacheKey].cachedAt < ADVICE_CACHE_TTL_MS) {
+  if (!forceRefresh && cache[cacheKey]?.data?.matrix) {
     return { ...cache[cacheKey].data, fromCache: true };
   }
 
@@ -176,7 +177,7 @@ export async function fetchTireAdviceWithAI({ vehicleName, vehicleType, loadId, 
 }
 
 /**
- * Gợi ý trọn bộ mốc bảo dưỡng theo dòng xe, đời xe & loại nhớt bằng Gemini AI (có cache 30 ngày)
+ * Gợi ý trọn bộ mốc bảo dưỡng theo dòng xe, đời xe & loại nhớt bằng Gemini AI (cache vô thời hạn)
  */
 export async function fetchMaintenanceAdviceWithAI({
   vehicleName,
@@ -199,7 +200,7 @@ export async function fetchMaintenanceAdviceWithAI({
   const cacheKey = `${cleanName.toLowerCase()}|${vehicleType}|${parsedYear || ''}|${subtype || ''}|${oilGrade || 'standard'}|${idsKey}`;
   const cache = readCache(MAINTENANCE_CACHE_KEY);
 
-  if (!forceRefresh && cache[cacheKey] && Date.now() - cache[cacheKey].cachedAt < ADVICE_CACHE_TTL_MS) {
+  if (!forceRefresh && cache[cacheKey]?.data) {
     return { ...cache[cacheKey].data, fromCache: true };
   }
 

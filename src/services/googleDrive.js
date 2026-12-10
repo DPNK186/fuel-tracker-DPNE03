@@ -7,6 +7,96 @@ const AUTO_SYNC_INTERVAL_MS = 60 * 60 * 1000; // Tối thiểu 1 giờ giữa c�
 const WORKER_WARMUP_TTL_MS = 5 * 60 * 1000;   // Cache trạng thái warm-up Worker trong 5 phút
 const LAST_AUTO_SYNC_KEY = 'google_drive_last_auto_sync';
 
+const EXTRA_SPECS_KEY = 'vehicle_extra_specs_v1';
+const CUSTOM_INTERVALS_KEY = 'maintenance_custom_intervals_v1';
+const TIRE_CACHE_KEY = 'ai_tire_advice_cache_v2';
+const MAINTENANCE_CACHE_KEY = 'ai_maintenance_advice_cache_v1';
+
+function readStorageJson(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function exportUtilitiesData() {
+  return {
+    extraSpecsByVehicle: readStorageJson(EXTRA_SPECS_KEY),
+    customIntervalsByVehicle: readStorageJson(CUSTOM_INTERVALS_KEY),
+    tireAdviceCache: readStorageJson(TIRE_CACHE_KEY),
+    maintenanceAdviceCache: readStorageJson(MAINTENANCE_CACHE_KEY)
+  };
+}
+
+function applyUtilitiesData(utilitiesData) {
+  if (!utilitiesData || typeof utilitiesData !== 'object') return;
+  try {
+    if (utilitiesData.extraSpecsByVehicle && typeof utilitiesData.extraSpecsByVehicle === 'object') {
+      localStorage.setItem(EXTRA_SPECS_KEY, JSON.stringify(utilitiesData.extraSpecsByVehicle));
+    }
+    if (utilitiesData.customIntervalsByVehicle && typeof utilitiesData.customIntervalsByVehicle === 'object') {
+      localStorage.setItem(CUSTOM_INTERVALS_KEY, JSON.stringify(utilitiesData.customIntervalsByVehicle));
+    }
+    if (utilitiesData.tireAdviceCache && typeof utilitiesData.tireAdviceCache === 'object') {
+      localStorage.setItem(TIRE_CACHE_KEY, JSON.stringify(utilitiesData.tireAdviceCache));
+    }
+    if (utilitiesData.maintenanceAdviceCache && typeof utilitiesData.maintenanceAdviceCache === 'object') {
+      localStorage.setItem(MAINTENANCE_CACHE_KEY, JSON.stringify(utilitiesData.maintenanceAdviceCache));
+    }
+    window.dispatchEvent(new CustomEvent('utilities-data-updated'));
+  } catch (err) {
+    console.warn('Không thể ghi dữ liệu Tiện ích vào localStorage:', err);
+  }
+}
+
+function mergeUtilitiesData(localUtils = {}, cloudUtils = {}, vehicleIdRemap = new Map()) {
+  const remapVehicleKey = (vKey) => {
+    const mapped = vehicleIdRemap.get(vKey) ?? vehicleIdRemap.get(Number(vKey)) ?? vKey;
+    return mapped !== undefined && mapped !== null ? mapped.toString() : vKey;
+  };
+
+  const mergeByVehicleId = (localMap = {}, cloudMap = {}) => {
+    const out = {};
+    Object.entries(cloudMap || {}).forEach(([vKey, val]) => {
+      if (!val || typeof val !== 'object') return;
+      const targetKey = remapVehicleKey(vKey);
+      out[targetKey] = { ...(out[targetKey] || {}), ...val };
+    });
+    Object.entries(localMap || {}).forEach(([vKey, val]) => {
+      if (!val || typeof val !== 'object') return;
+      const targetKey = remapVehicleKey(vKey);
+      out[targetKey] = { ...(out[targetKey] || {}), ...val };
+    });
+    return out;
+  };
+
+  const mergeCacheMaps = (localCache = {}, cloudCache = {}) => {
+    const out = { ...(cloudCache || {}) };
+    Object.entries(localCache || {}).forEach(([key, localEntry]) => {
+      if (!localEntry || typeof localEntry !== 'object') return;
+      const cloudEntry = out[key];
+      if (!cloudEntry || (Number(localEntry.cachedAt) || 0) >= (Number(cloudEntry.cachedAt) || 0)) {
+        out[key] = localEntry;
+      }
+    });
+    const entries = Object.entries(out)
+      .sort((a, b) => (Number(b[1]?.cachedAt) || 0) - (Number(a[1]?.cachedAt) || 0))
+      .slice(0, 25);
+    return Object.fromEntries(entries);
+  };
+
+  return {
+    extraSpecsByVehicle: mergeByVehicleId(localUtils?.extraSpecsByVehicle, cloudUtils?.extraSpecsByVehicle),
+    customIntervalsByVehicle: mergeByVehicleId(localUtils?.customIntervalsByVehicle, cloudUtils?.customIntervalsByVehicle),
+    tireAdviceCache: mergeCacheMaps(localUtils?.tireAdviceCache, cloudUtils?.tireAdviceCache),
+    maintenanceAdviceCache: mergeCacheMaps(localUtils?.maintenanceAdviceCache, cloudUtils?.maintenanceAdviceCache)
+  };
+}
+
 // Hàm trợ giúp đọc thông tin lỗi an toàn
 async function parseErrorResponse(response) {
   try {
@@ -52,6 +142,11 @@ export async function importToDB(data) {
       db.expenses.bulkAdd(data.expenses)
     ]);
   });
+
+  // 3. Khôi phục thông tin xe bổ sung, mốc bảo dưỡng & cache AI (nếu có)
+  if (data.utilitiesData) {
+    applyUtilitiesData(data.utilitiesData);
+  }
 }
 
 // Kiểm tra xem cơ sở dữ liệu IndexedDB hiện tại đang trống hoặc chỉ chứa dữ liệu mẫu
@@ -1200,6 +1295,11 @@ export async function executeSmartMergeWithDecisions(cloudData, localData, decis
   const { vehicles: mergedVehicles, vehicleIdRemap } = mergeVehicles(workingLocalVehicles, workingCloudData.vehicles || []);
   const mergedRefuelings = mergeRefuelings(workingLocalRefuelings, workingCloudData.refuelings || [], vehicleIdRemap);
   const mergedExpenses = mergeExpenses(workingLocalExpenses, workingCloudData.expenses || [], vehicleIdRemap);
+  const mergedUtilitiesData = mergeUtilitiesData(
+    exportUtilitiesData(),
+    workingCloudData.utilitiesData || {},
+    vehicleIdRemap
+  );
 
   const nowIso = new Date().toISOString();
   const mergedPayload = {
@@ -1210,7 +1310,8 @@ export async function executeSmartMergeWithDecisions(cloudData, localData, decis
       updatedAt: v.updatedAt || nowIso
     })),
     refuelings: mergedRefuelings,
-    expenses: mergedExpenses
+    expenses: mergedExpenses,
+    utilitiesData: mergedUtilitiesData
   };
 
   // Cập nhật Local Dexie DB
@@ -1259,7 +1360,8 @@ googleDriveService.inspectDiscrepancies = async function() {
     localData: {
       vehicles: localVehicles,
       refuelings: localRefuelings,
-      expenses: localExpenses
+      expenses: localExpenses,
+      utilitiesData: exportUtilitiesData()
     },
     discrepancies
   };

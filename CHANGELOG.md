@@ -2,6 +2,16 @@
 
 Tất cả các thay đổi quan trọng của dự án sẽ được ghi nhận tại đây.
 
+## 🚀 [1.4.2] - 2026-12-10
+
+### Added & Improved (Cache Vô Thời Hạn & Đồng bộ Tiện ích lên AppData)
+
+- **Cache AI vô thời hạn (`aiAssistant.js`):** Loại bỏ giới hạn 30 ngày; toàn bộ kết quả gợi ý áp suất lốp và mốc bảo dưỡng AI được lưu vĩnh viễn trên thiết bị, chỉ tạo request mới khi người dùng chủ động bấm làm mới/hỏi lại.
+- **Sao lưu & Hợp nhất dữ liệu Tiện ích vào Google Drive AppData + JSON (`googleDrive.js`, `SyncBackup.jsx`, `UtilitiesView.jsx`, `App.jsx`):**
+  - Đưa thông tin xe bổ sung (`extraSpecsByVehicle`), chu kỳ bảo dưỡng tùy chỉnh (`customIntervalsByVehicle`), cache áp suất lốp (`tireAdviceCache`) và cache gợi ý bảo dưỡng (`maintenanceAdviceCache`) vào trường `utilitiesData` của bản sao lưu (tương thích ngược hoàn toàn với bản cũ).
+  - Tự động hợp nhất theo `vehicleId` khi đồng bộ nhiều thiết bị và tự làm mới giao diện sau khi khôi phục.
+- **Cập nhật thông tin phiên bản hiển thị trong app (`SyncBackup.jsx`):** Đồng bộ nhãn phiên bản lên `v1.4.2`.
+
 ## 🚀 [1.4.1] - 2026-12-10
 
 ### Added & Improved (Gợi ý Bảo dưỡng AI 1 Chạm & Cache Trọn Gói Áp Suất Lốp)
