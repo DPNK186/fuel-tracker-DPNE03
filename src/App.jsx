@@ -33,10 +33,11 @@ export default function App() {
   const [showVehicleModal, setShowVehicleModal] = useState(false);
   const [showAddEditVehicleModal, setShowAddEditVehicleModal] = useState(false);
 
-  // Điều phối mở rộng form & prefill chi phí bảo dưỡng từ tab Tiện ích
+  // Điều phối mở rộng form & prefill chi phí bảo dưỡng từ tab Tiện ích / Tổng quan
   const [expandRefuel, setExpandRefuel] = useState(false);
   const [expandExpense, setExpandExpense] = useState(false);
   const [expensePrefill, setExpensePrefill] = useState(null);
+  const [utilitiesSubTab, setUtilitiesSubTab] = useState('tire');
 
   // Đồng bộ Google Drive
   const [syncState, setSyncState] = useState('idle'); // 'idle' | 'syncing' | 'success' | 'error'
@@ -602,6 +603,15 @@ export default function App() {
               if (tab === 'expenses') setExpandExpense(expand);
             }} 
             onOpenVehicleManager={() => setShowVehicleModal(true)}
+            onOpenMaintenance={() => {
+              setUtilitiesSubTab('maintenance');
+              setActiveTab('utilities');
+            }}
+            onLogMaintenance={(prefill) => {
+              setExpensePrefill(prefill);
+              setExpandExpense(true);
+              setActiveTab('expenses');
+            }}
           />
         )}
         {activeTab === 'refueling' && (
@@ -623,6 +633,7 @@ export default function App() {
         {activeTab === 'utilities' && (
           <UtilitiesView
             currentVehicleId={currentVehicleId}
+            initialSubTab={utilitiesSubTab}
             onLogMaintenance={(prefill) => {
               setExpensePrefill(prefill);
               setExpandExpense(true);

@@ -55,12 +55,18 @@ const OIL_GRADE_OPTIONS = [
   { id: 'synthetic', label: 'Tổng hợp toàn phần (Racing/Motul...)' }
 ];
 
-export default function UtilitiesView({ currentVehicleId, onLogMaintenance }) {
+export default function UtilitiesView({ currentVehicleId, onLogMaintenance, initialSubTab = 'tire' }) {
   const vehicles = useLiveQuery(() => db.vehicles.toArray());
   const refuelings = useLiveQuery(() => db.refuelings.toArray());
   const expenses = useLiveQuery(() => db.expenses.toArray());
 
-  const [subTab, setSubTab] = useState('tire'); // 'tire' | 'maintenance'
+  const [subTab, setSubTab] = useState(initialSubTab); // 'tire' | 'maintenance'
+
+  useEffect(() => {
+    if (initialSubTab) {
+      setSubTab(initialSubTab);
+    }
+  }, [initialSubTab]);
 
   // Xác định xe đang chọn
   const activeVehicle = useMemo(() => {

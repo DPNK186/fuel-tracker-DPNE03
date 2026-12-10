@@ -1,9 +1,10 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useEffect } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
-import { Fuel, Coins, Compass, TrendingUp, BarChart3, Car, Bike, Plus, Sparkles } from 'lucide-react';
+import { Fuel, Coins, Compass, TrendingUp, BarChart3, Car, Bike, Plus, Sparkles, Wrench, AlertTriangle, Clock, CheckCircle2, ChevronRight } from 'lucide-react';
+import { evaluateMaintenanceSchedule } from '../data/vehicleUtilities';
 
-export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehicleManager }) {
+export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehicleManager, onOpenMaintenance, onLogMaintenance }) {
   const refuelings = useLiveQuery(() => db.refuelings.orderBy('odometer').toArray());
   const expenses = useLiveQuery(() => db.expenses.orderBy('date').toArray());
   const vehicles = useLiveQuery(() => db.vehicles.toArray());
@@ -24,6 +25,81 @@ export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehic
     if (!vehicles || !currentVehicleId) return null;
     return vehicles.find(v => v.id.toString() === currentVehicleId) || vehicles[0];
   }, [vehicles, currentVehicleId]);
+
+  // Đọc chu kỳ bảo dưỡng tùy chỉnh từ localStorage (đồng bộ với tab Tiện ích & AppData)
+  const [customIntervalsByVehicle, setCustomIntervalsByVehicle] = useState(() => {
+    try {
+      const raw = localStorage.getItem('maintenance_custom_intervals_v1');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  useEffect(() => {
+    const handleUtilitiesUpdated = () => {
+      try {
+        const raw = localStorage.getItem('maintenance_custom_intervals_v1');
+        setCustomIntervalsByVehicle(raw ? JSON.parse(raw) : {});
+      } catch {
+        // Bỏ qua
+      }
+    };
+    window.addEventListener('utilities-data-updated', handleUtilitiesUpdated);
+    return () => window.removeEventListener('utilities-data-updated', handleUtilitiesUpdated);
+  }, []);
+
+  // Đánh giá mốc bảo dưỡng tiếp theo / cảnh báo chưa khai báo lần đầu
+  const maintenanceHighlight = useMemo(() => {
+    if (!activeVehicle) return null;
+    const refuelOdos = activeRefuelings.filter(r => Number(r.odometer) > 0).map(r => Number(r.odometer));
+    const expenseOdos = activeExpenses.filter(e => Number(e.odometer) > 0).map(e => Number(e.odometer));
+    const allOdos = [...refuelOdos, ...expenseOdos];
+    const currentOdo = allOdos.length > 0 ? Math.max(...allOdos) : 0;
+
+    const customIntervals = customIntervalsByVehicle[activeVehicle.id.toString()] || {};
+    const schedule = evaluateMaintenanceSchedule(activeVehicle, currentOdo, activeExpenses, customIntervals);
+
+    const overdueItems = schedule.filter(i => i.status === 'overdue');
+    const dueSoonItems = schedule.filter(i => i.status === 'due_soon');
+    const recordedItems = schedule.filter(i => i.lastOdo !== null);
+    const hasAnyHistory = recordedItems.length > 0;
+
+    if (overdueItems.length > 0) {
+      return {
+        mode: 'overdue',
+        currentOdo,
+        primaryItem: overdueItems[0],
+        attentionCount: overdueItems.length + dueSoonItems.length
+      };
+    }
+
+    if (dueSoonItems.length > 0) {
+      return {
+        mode: 'due_soon',
+        currentOdo,
+        primaryItem: dueSoonItems[0],
+        attentionCount: dueSoonItems.length
+      };
+    }
+
+    if (!hasAnyHistory || currentOdo === 0) {
+      return {
+        mode: 'needs_setup',
+        currentOdo,
+        primaryItem: schedule[0] || null,
+        attentionCount: 0
+      };
+    }
+
+    const okSorted = [...recordedItems].sort((a, b) => (a.remainingKm ?? 999999) - (b.remainingKm ?? 999999));
+    return {
+      mode: 'ok',
+      currentOdo,
+      primaryItem: okSorted[0] || schedule[0] || null,
+      attentionCount: 0
+    };
+  }, [activeVehicle, activeRefuelings, activeExpenses, customIntervalsByVehicle]);
 
   // 1. Tính toán hiệu suất tiêu thụ nhiên liệu (km/L) cho từng điểm đổ đầy bình của xe hiện hành
   const efficiencyPoints = useMemo(() => {
@@ -258,6 +334,147 @@ export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehic
           <span>Chi phí</span>
         </button>
       </div>
+
+      {/* Card Mốc bảo dưỡng tiếp theo / Cần chú ý (chưa khai báo lần đầu) */}
+      {maintenanceHighlight && (
+        <div
+          className={`surface-card rounded-3xl p-4 sm:p-5 space-y-3 animate-fade-in ${
+            maintenanceHighlight.mode === 'overdue'
+              ? 'border-rose-400/35 bg-rose-500/5'
+              : maintenanceHighlight.mode === 'due_soon' || maintenanceHighlight.mode === 'needs_setup'
+              ? 'border-amber-400/30 bg-amber-500/5'
+              : 'border-brand-400/25'
+          }`}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-3 min-w-0">
+              <div
+                className={`w-10 h-10 rounded-2xl flex items-center justify-center flex-shrink-0 border ${
+                  maintenanceHighlight.mode === 'overdue'
+                    ? 'bg-rose-500/15 border-rose-400/30 text-rose-300'
+                    : maintenanceHighlight.mode === 'due_soon' || maintenanceHighlight.mode === 'needs_setup'
+                    ? 'bg-amber-500/15 border-amber-400/30 text-amber-300'
+                    : 'bg-brand-400/15 border-brand-400/30 text-brand-300'
+                }`}
+              >
+                {maintenanceHighlight.mode === 'overdue' ? (
+                  <AlertTriangle className="w-5 h-5" />
+                ) : maintenanceHighlight.mode === 'due_soon' || maintenanceHighlight.mode === 'needs_setup' ? (
+                  <Clock className="w-5 h-5" />
+                ) : (
+                  <CheckCircle2 className="w-5 h-5" />
+                )}
+              </div>
+
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span
+                    className={`text-[11px] font-bold uppercase tracking-wider ${
+                      maintenanceHighlight.mode === 'overdue'
+                        ? 'text-rose-300'
+                        : maintenanceHighlight.mode === 'due_soon' || maintenanceHighlight.mode === 'needs_setup'
+                        ? 'text-amber-300'
+                        : 'text-brand-300'
+                    }`}
+                  >
+                    {maintenanceHighlight.mode === 'overdue'
+                      ? 'Quá hạn bảo dưỡng'
+                      : maintenanceHighlight.mode === 'due_soon'
+                      ? 'Sắp đến mốc bảo dưỡng'
+                      : maintenanceHighlight.mode === 'needs_setup'
+                      ? 'Cần chú ý • Chưa khai báo lần đầu'
+                      : 'Mốc bảo dưỡng tiếp theo'}
+                  </span>
+                  {maintenanceHighlight.attentionCount > 1 && (
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700 num-tabular">
+                      +{maintenanceHighlight.attentionCount - 1} mục khác
+                    </span>
+                  )}
+                </div>
+
+                {maintenanceHighlight.mode === 'needs_setup' ? (
+                  <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                    {maintenanceHighlight.currentOdo === 0
+                      ? 'Chưa có chỉ số ODO và lịch sử bảo dưỡng cho xe này. Hãy ghi nhận lần đầu hoặc mở Tiện ích để thiết lập chu kỳ chuẩn.'
+                      : `ODO hiện tại ${maintenanceHighlight.currentOdo.toLocaleString('vi-VN')} km nhưng chưa có lịch sử bảo dưỡng nào. Khai báo lần gần nhất để app nhắc mốc chính xác.`}
+                  </p>
+                ) : (
+                  maintenanceHighlight.primaryItem && (
+                    <div className="mt-1">
+                      <p className="text-sm font-bold text-slate-100 truncate">
+                        {maintenanceHighlight.primaryItem.label}
+                      </p>
+                      <p className="text-xs text-slate-300 mt-0.5 num-tabular">
+                        Mốc:{' '}
+                        <span className="font-bold text-slate-100">
+                          {maintenanceHighlight.primaryItem.nextOdo.toLocaleString('vi-VN')} km
+                        </span>
+                        {maintenanceHighlight.primaryItem.remainingKm !== null && (
+                          <span
+                            className={`ml-1.5 font-semibold ${
+                              maintenanceHighlight.mode === 'overdue'
+                                ? 'text-rose-300'
+                                : maintenanceHighlight.mode === 'due_soon'
+                                ? 'text-amber-300'
+                                : 'text-slate-400'
+                            }`}
+                          >
+                            {maintenanceHighlight.primaryItem.remainingKm <= 0
+                              ? `(vượt ${Math.abs(maintenanceHighlight.primaryItem.remainingKm).toLocaleString('vi-VN')} km)`
+                              : `(còn ${maintenanceHighlight.primaryItem.remainingKm.toLocaleString('vi-VN')} km)`}
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                  )
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 pt-0.5">
+            {maintenanceHighlight.mode === 'needs_setup' ? (
+              <button
+                type="button"
+                onClick={() => onQuickAction && onQuickAction('expenses', true)}
+                className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/30 text-amber-200 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition active:scale-95"
+              >
+                <Wrench className="w-3.5 h-3.5" />
+                <span>Khai báo bảo dưỡng</span>
+              </button>
+            ) : (
+              maintenanceHighlight.primaryItem &&
+              (maintenanceHighlight.mode === 'overdue' || maintenanceHighlight.mode === 'due_soon') &&
+              onLogMaintenance && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onLogMaintenance({
+                      category: 'Bảo dưỡng',
+                      odometer: maintenanceHighlight.currentOdo > 0 ? maintenanceHighlight.currentOdo.toString() : '',
+                      notes: maintenanceHighlight.primaryItem.label,
+                      maintenanceItems: [maintenanceHighlight.primaryItem.id]
+                    })
+                  }
+                  className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl bg-brand-400/15 hover:bg-brand-400/25 border border-brand-400/35 text-brand-300 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition active:scale-95"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Ghi nhận đã làm</span>
+                </button>
+              )
+            )}
+
+            <button
+              type="button"
+              onClick={() => onOpenMaintenance && onOpenMaintenance()}
+              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-surface-elevated hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold inline-flex items-center justify-center gap-1 transition active:scale-95 ml-auto"
+            >
+              <span>Chi tiết</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Stats Grid */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4">
