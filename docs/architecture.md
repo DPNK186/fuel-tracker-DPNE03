@@ -27,7 +27,7 @@ Nằm tại [src/db/db.js](file:///d:/AI-Fuel-Tracker/src/db/db.js), Dexie.js đ
   * `plateNumber` (Biển số xe).
   * `tankCapacity` (Dung tích bình xăng - Lít, dùng để tối ưu thuật toán cảnh báo nhập liệu).
 * **Bảng `refuelings`**: Quản lý lịch sử đổ xăng (ODO, số lít, đơn giá, tổng tiền, loại xăng `fuelType`, trạng thái đầy bình `fullTank`, trạng thái cảnh báo dữ liệu `hasWarning` và lý do `warningReason`).
-* **Bảng `expenses`**: Quản lý các chi phí phát sinh khác (Bảo dưỡng, rửa xe, sửa chữa, ảnh hóa đơn...).
+* **Bảng `expenses`**: Quản lý các chi phí phát sinh khác (Bảo dưỡng, rửa xe, sửa chữa, ảnh hóa đơn, danh sách thẻ `maintenanceItems` tùy chọn để đối chiếu lịch bảo dưỡng...).
 
 ### B. Cơ chế đồng bộ đa phương tiện & Bộ lọc dữ liệu theo Xe
 * **Trạng thái xe hiện hành (Active Vehicle)**: Ứng dụng ghi nhớ ID xe đang chọn và lưu trong `localStorage`. Header của ứng dụng sẽ tự động hiển thị biểu tượng động (Icon **`Bike`** cho xe máy và **`Car`** cho ô tô) và tên của chiếc xe đó.
@@ -44,3 +44,7 @@ Nằm tại [src/db/db.js](file:///d:/AI-Fuel-Tracker/src/db/db.js), Dexie.js đ
 * Tự động cache các tài nguyên tĩnh (HTML, CSS, JS, Icon) khi cài đặt ứng dụng.
 * Tự động kiểm tra trạng thái **Standalone** để ẩn banner gợi ý cài đặt nếu người dùng đã thêm app ra màn hình chính.
 * Cơ chế **Snooze 7 ngày**: Khi người dùng nhấn tắt banner gợi ý cài đặt, app sẽ ẩn gợi ý này trong vòng 7 ngày để tránh làm phiền.
+
+### E. Hệ thống Tiện ích & Trợ lý Gemini AI qua Cloudflare Worker Proxy
+* **Tra cứu Offline tức thì ([src/data/vehicleUtilities.js](file:///d:/AI-Fuel-Tracker/src/data/vehicleUtilities.js)):** Cung cấp bảng áp suất lốp chuẩn theo phân khúc xe và danh mục mốc bảo dưỡng định kỳ cho xe máy (xe số / tay ga / côn tay) và ô tô, tự động đối chiếu ODO cao nhất từ lịch sử đổ xăng & chi phí.
+* **AI Proxy an toàn ([cloudflare-worker/oauth-worker.js](file:///d:/AI-Fuel-Tracker/cloudflare-worker/oauth-worker.js)):** Toàn bộ tính năng Gemini AI (`/ocr-odo`, `/normalize-expense`, `/vehicle-advice`, `/maintenance-advice`) đều đi qua Cloudflare Worker để giữ kín `GEMINI_API_KEY`, áp dụng kiểm tra `Origin`, Rate Limit theo IP (`8 req/phút`, `30 req/ngày`), Edge Cache 24h, `system_instruction` cố định chống Prompt Injection và hậu kiểm dữ liệu JSON trước khi trả về client.

@@ -17,7 +17,9 @@ import {
   RefreshCw,
   Car,
   Bike,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Check,
+  X
 } from 'lucide-react';
 import {
   TIRE_PROFILES,
@@ -25,9 +27,33 @@ import {
   USAGE_OPTIONS,
   detectVehicleProfile,
   calculateTirePressure,
-  evaluateMaintenanceSchedule
+  evaluateMaintenanceSchedule,
+  getMaintenanceCatalogForVehicle
 } from '../data/vehicleUtilities';
-import { fetchTireAdviceWithAI, isAiAssistantAvailable } from '../services/aiAssistant';
+import {
+  fetchTireAdviceWithAI,
+  getCachedTireAdvice,
+  fetchMaintenanceAdviceWithAI,
+  isAiAssistantAvailable
+} from '../services/aiAssistant';
+
+const SUBTYPE_OPTIONS = {
+  Motorcycle: [
+    { id: 'underbone', label: 'Xe số phổ thông' },
+    { id: 'scooter', label: 'Xe tay ga' },
+    { id: 'manual_clutch', label: 'Xe côn tay / Mô tô' }
+  ],
+  Car: [
+    { id: 'sedan_hatch', label: 'Sedan / Hatchback' },
+    { id: 'cuv_suv', label: 'CUV / SUV' },
+    { id: 'mpv_pickup', label: 'MPV / Bán tải' }
+  ]
+};
+
+const OIL_GRADE_OPTIONS = [
+  { id: 'standard', label: 'Nhớt hãng / Bán tổng hợp' },
+  { id: 'synthetic', label: 'Tổng hợp toàn phần (Racing/Motul...)' }
+];
 
 export default function UtilitiesView({ currentVehicleId, onLogMaintenance }) {
   const vehicles = useLiveQuery(() => db.vehicles.toArray());
@@ -72,23 +98,51 @@ export default function UtilitiesView({ currentVehicleId, onLogMaintenance }) {
   const [editingIntervalId, setEditingIntervalId] = useState(null);
   const [intervalDraft, setIntervalDraft] = useState('');
 
-  // Tự động đồng bộ phân khúc & tải trọng khi đổi xe
+  // Thông tin xe mở rộng (dòng xe chi tiết, đời xe, phân loại, loại nhớt) để AI gợi ý chuẩn xác
+  const [extraSpecsByVehicle, setExtraSpecsByVehicle] = useState(() => {
+    try {
+      const raw = localStorage.getItem('vehicle_extra_specs_v1');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [showSpecsForm, setShowSpecsForm] = useState(false);
+  const [specModelName, setSpecModelName] = useState('');
+  const [specModelYear, setSpecModelYear] = useState('');
+  const [specSubtype, setSpecSubtype] = useState('scooter');
+  const [specOilGrade, setSpecOilGrade] = useState('standard');
+
+  // State gợi ý toàn bộ mốc bảo dưỡng từ Gemini AI
+  const [maintAiLoading, setMaintAiLoading] = useState(false);
+  const [maintAiPreview, setMaintAiPreview] = useState(null);
+  const [maintAiError, setMaintAiError] = useState('');
+  const [maintAiAppliedMsg, setMaintAiAppliedMsg] = useState('');
+
+  // Tự động đồng bộ phân khúc, tải trọng & nạp cache AI áp suất lốp (nếu có) khi đổi xe
   useEffect(() => {
     setProfileId(detected.profileId);
     setLoadId(vehicleType === 'Car' ? 'standard' : 'solo');
-    setCustomWeightKg('');
-    setAiAdvice(null);
     setAiError('');
     setOverrideOdo('');
     setEditingIntervalId(null);
     setIntervalDraft('');
-  }, [activeVehicle?.id, detected.profileId, vehicleType]);
+    setShowSpecsForm(false);
+    setMaintAiPreview(null);
+    setMaintAiError('');
+    setMaintAiAppliedMsg('');
 
-  // Xóa kết quả AI cũ khi đổi thông số tải/nhu cầu/trọng lượng
-  useEffect(() => {
-    setAiAdvice(null);
-    setAiError('');
-  }, [profileId, loadId, usageId, customWeightKg]);
+    const cached = activeVehicle
+      ? getCachedTireAdvice({ vehicleName: activeVehicle.name, vehicleType })
+      : null;
+    if (cached) {
+      setAiAdvice(cached);
+      setCustomWeightKg(cached.weightKg ? String(cached.weightKg) : '');
+    } else {
+      setAiAdvice(null);
+      setCustomWeightKg('');
+    }
+  }, [activeVehicle, detected.profileId, vehicleType]);
 
   const profilesForType = useMemo(
     () => Object.values(TIRE_PROFILES).filter((p) => p.vehicleType === vehicleType),
@@ -159,6 +213,135 @@ export default function UtilitiesView({ currentVehicleId, onLogMaintenance }) {
     });
   };
 
+  const activeExtraSpecs = useMemo(() => {
+    if (!activeVehicle) return null;
+    return extraSpecsByVehicle[activeVehicle.id.toString()] || null;
+  }, [extraSpecsByVehicle, activeVehicle]);
+
+  const defaultSubtypeForVehicle = useMemo(() => {
+    if (vehicleType === 'Motorcycle') {
+      return detected.motoSubtype || 'scooter';
+    }
+    if (detected.profileId === 'car_mpv' || detected.profileId === 'car_heavy_suv_pickup') return 'mpv_pickup';
+    if (detected.profileId === 'car_cuv_suv') return 'cuv_suv';
+    return 'sedan_hatch';
+  }, [vehicleType, detected]);
+
+  const openSpecsForm = () => {
+    setSpecModelName(activeExtraSpecs?.modelName || activeVehicle?.name || '');
+    setSpecModelYear(activeExtraSpecs?.modelYear ? String(activeExtraSpecs.modelYear) : '');
+    setSpecSubtype(activeExtraSpecs?.subtype || defaultSubtypeForVehicle);
+    setSpecOilGrade(activeExtraSpecs?.oilGrade || 'standard');
+    setMaintAiError('');
+    setShowSpecsForm(true);
+  };
+
+  const saveExtraSpecs = (specs) => {
+    if (!activeVehicle) return;
+    const vKey = activeVehicle.id.toString();
+    setExtraSpecsByVehicle((prev) => {
+      const next = { ...prev, [vKey]: specs };
+      try {
+        localStorage.setItem('vehicle_extra_specs_v1', JSON.stringify(next));
+      } catch {
+        // Bỏ qua nếu bộ nhớ đầy
+      }
+      return next;
+    });
+  };
+
+  const applyAllCustomIntervals = (intervalMap) => {
+    if (!activeVehicle) return;
+    const vKey = activeVehicle.id.toString();
+    setCustomIntervalsByVehicle((prev) => {
+      const next = { ...prev };
+      if (!intervalMap || Object.keys(intervalMap).length === 0) {
+        delete next[vKey];
+      } else {
+        next[vKey] = { ...(next[vKey] || {}), ...intervalMap };
+      }
+      try {
+        localStorage.setItem('maintenance_custom_intervals_v1', JSON.stringify(next));
+      } catch {
+        // Bỏ qua nếu bộ nhớ đầy
+      }
+      return next;
+    });
+  };
+
+  const runMaintenanceAi = async (specs) => {
+    if (!activeVehicle) return;
+    setMaintAiLoading(true);
+    setMaintAiError('');
+    setMaintAiAppliedMsg('');
+    try {
+      const catalogForVehicle = getMaintenanceCatalogForVehicle({
+        ...activeVehicle,
+        name: specs.modelName || activeVehicle.name
+      });
+      const itemIds = catalogForVehicle.map((c) => c.id);
+
+      const data = await fetchMaintenanceAdviceWithAI({
+        vehicleName: specs.modelName || activeVehicle.name,
+        vehicleType,
+        modelYear: specs.modelYear,
+        subtype: specs.subtype,
+        oilGrade: specs.oilGrade,
+        itemIds
+      });
+      setMaintAiPreview(data);
+      setShowSpecsForm(false);
+    } catch (err) {
+      setMaintAiError(err.message || 'Không thể lấy gợi ý bảo dưỡng từ Gemini AI.');
+    } finally {
+      setMaintAiLoading(false);
+    }
+  };
+
+  const handleRequestAiMaintenance = () => {
+    if (!activeVehicle) return;
+    // Nếu chưa có đời xe hoặc chưa xác nhận loại nhớt -> hỏi bổ sung trước khi gọi AI
+    if (!activeExtraSpecs?.modelYear || !activeExtraSpecs?.modelName) {
+      openSpecsForm();
+      return;
+    }
+    runMaintenanceAi(activeExtraSpecs);
+  };
+
+  const handleSpecsSubmit = (e) => {
+    e.preventDefault();
+    const cleanName = specModelName.trim();
+    const parsedYear = Number(specModelYear);
+    if (cleanName.length < 2) {
+      setMaintAiError('Vui lòng nhập tên dòng xe cụ thể (VD: Honda Winner V1).');
+      return;
+    }
+    if (!Number.isFinite(parsedYear) || parsedYear < 1980 || parsedYear > 2027) {
+      setMaintAiError('Vui lòng nhập đời xe hợp lệ (1980–2027) để AI gợi ý chính xác.');
+      return;
+    }
+
+    const specs = {
+      modelName: cleanName.slice(0, 80),
+      modelYear: Math.round(parsedYear),
+      subtype: specSubtype,
+      oilGrade: specOilGrade
+    };
+    saveExtraSpecs(specs);
+    runMaintenanceAi(specs);
+  };
+
+  const handleApplyAllAiIntervals = () => {
+    if (!maintAiPreview?.items) return;
+    const map = {};
+    for (const entry of maintAiPreview.items) {
+      map[entry.id] = entry.intervalKm;
+    }
+    applyAllCustomIntervals(map);
+    setMaintAiPreview(null);
+    setMaintAiAppliedMsg(`Đã áp dụng ${Object.keys(map).length} mốc bảo dưỡng từ Gemini AI.`);
+  };
+
   const maintenanceList = useMemo(
     () => evaluateMaintenanceSchedule(activeVehicle, effectiveOdo, vehicleExpenses, activeCustomIntervals),
     [activeVehicle, effectiveOdo, vehicleExpenses, activeCustomIntervals]
@@ -176,23 +359,22 @@ export default function UtilitiesView({ currentVehicleId, onLogMaintenance }) {
     );
   }, [maintenanceList]);
 
-  const handleAskAiTire = async () => {
+  const handleAskAiTire = async (forceRefresh = false) => {
     if (!activeVehicle) return;
     setAiLoading(true);
     setAiError('');
     try {
-      const weightToSend = customWeightKg
-        ? Number(customWeightKg)
-        : tireResult.profile?.defaultWeightKg || null;
-
       const data = await fetchTireAdviceWithAI({
         vehicleName: activeVehicle.name,
         vehicleType,
-        weightKg: weightToSend,
         loadId,
-        usageId
+        usageId,
+        forceRefresh
       });
       setAiAdvice(data);
+      if (data.weightKg) {
+        setCustomWeightKg(String(data.weightKg));
+      }
     } catch (err) {
       setAiError(err.message || 'Không thể kết nối Gemini AI lúc này.');
     } finally {
@@ -207,10 +389,15 @@ export default function UtilitiesView({ currentVehicleId, onLogMaintenance }) {
     return `${parts[2]}/${parts[1]}/${parts[0]}`;
   };
 
-  const displayedFrontBar = aiAdvice ? aiAdvice.frontBar : tireResult.frontBar;
-  const displayedRearBar = aiAdvice ? aiAdvice.rearBar : tireResult.rearBar;
-  const displayedFrontPsi = aiAdvice ? aiAdvice.frontPsi : tireResult.frontPsi;
-  const displayedRearPsi = aiAdvice ? aiAdvice.rearPsi : tireResult.rearPsi;
+  const activeAiCell = useMemo(() => {
+    if (!aiAdvice) return null;
+    return aiAdvice.matrix?.[loadId]?.[usageId] || null;
+  }, [aiAdvice, loadId, usageId]);
+
+  const displayedFrontBar = activeAiCell ? activeAiCell.frontBar : (aiAdvice?.frontBar ?? tireResult.frontBar);
+  const displayedRearBar = activeAiCell ? activeAiCell.rearBar : (aiAdvice?.rearBar ?? tireResult.rearBar);
+  const displayedFrontPsi = activeAiCell ? activeAiCell.frontPsi : (aiAdvice?.frontPsi ?? tireResult.frontPsi);
+  const displayedRearPsi = activeAiCell ? activeAiCell.rearPsi : (aiAdvice?.rearPsi ?? tireResult.rearPsi);
 
   return (
     <div className="space-y-5 max-w-lg mx-auto pb-24 animate-fade-in">
@@ -358,7 +545,7 @@ export default function UtilitiesView({ currentVehicleId, onLogMaintenance }) {
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={handleAskAiTire}
+                    onClick={() => handleAskAiTire(false)}
                     disabled={aiLoading}
                     className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl bg-surface-elevated hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-100 flex items-center justify-center gap-2 transition active:scale-[0.98] disabled:opacity-50"
                   >
@@ -366,6 +553,11 @@ export default function UtilitiesView({ currentVehicleId, onLogMaintenance }) {
                       <>
                         <Loader2 className="w-4 h-4 animate-spin text-brand-400" />
                         <span>Đang tra cứu Gemini AI...</span>
+                      </>
+                    ) : aiAdvice ? (
+                      <>
+                        <Check className="w-4 h-4 text-brand-400" />
+                        <span>Đã lưu cache đầy đủ cho “{activeVehicle.name}”</span>
                       </>
                     ) : (
                       <>
@@ -377,10 +569,11 @@ export default function UtilitiesView({ currentVehicleId, onLogMaintenance }) {
                   {aiAdvice && (
                     <button
                       type="button"
-                      onClick={() => setAiAdvice(null)}
+                      onClick={() => handleAskAiTire(true)}
+                      disabled={aiLoading}
                       className="btn-icon bg-surface-input border border-slate-800"
-                      title="Quay lại bảng chuẩn offline"
-                      aria-label="Quay lại bảng chuẩn offline"
+                      title="Hỏi lại Gemini AI (làm mới cache)"
+                      aria-label="Hỏi lại Gemini AI"
                     >
                       <RefreshCw className="w-4 h-4" />
                     </button>
@@ -527,6 +720,229 @@ export default function UtilitiesView({ currentVehicleId, onLogMaintenance }) {
               </div>
             </div>
           </div>
+
+          {/* Gợi ý trọn bộ mốc bảo dưỡng theo dòng & đời xe từ Gemini AI */}
+          {isAiAssistantAvailable() && activeVehicle && (
+            <div className="surface-card rounded-3xl p-4 space-y-3 border-brand-400/20">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="text-xs font-bold text-slate-100 flex items-center gap-1.5">
+                    <Sparkles className="w-4 h-4 text-brand-400 flex-shrink-0" />
+                    <span>Gợi ý mốc chuẩn theo dòng & đời xe</span>
+                  </h3>
+                  <p className="text-[11px] text-slate-400 mt-0.5 truncate">
+                    {activeExtraSpecs?.modelYear
+                      ? `${activeExtraSpecs.modelName} (${activeExtraSpecs.modelYear}) • ${
+                          activeExtraSpecs.oilGrade === 'synthetic' ? 'Nhớt tổng hợp' : 'Nhớt thường/hãng'
+                        }`
+                      : 'Chưa có đời xe & loại nhớt — bấm để bổ sung & lấy gợi ý 1 chạm'}
+                  </p>
+                </div>
+                {activeExtraSpecs?.modelYear && (
+                  <button
+                    type="button"
+                    onClick={openSpecsForm}
+                    className="text-[11px] font-semibold text-sky-300 hover:text-sky-200 px-2 py-1 rounded-lg hover:bg-slate-800 flex-shrink-0 transition"
+                  >
+                    Sửa info
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleRequestAiMaintenance}
+                  disabled={maintAiLoading}
+                  className="flex-1 min-h-[42px] px-3.5 py-2 rounded-xl bg-brand-400/15 hover:bg-brand-400/25 border border-brand-400/35 text-brand-300 text-xs font-bold inline-flex items-center justify-center gap-2 transition active:scale-[0.98] disabled:opacity-50"
+                >
+                  {maintAiLoading ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Đang phân tích mốc bảo dưỡng...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-4 h-4" />
+                      <span>Gợi ý mốc từ AI</span>
+                    </>
+                  )}
+                </button>
+
+                {Object.keys(activeCustomIntervals).length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      applyAllCustomIntervals(null);
+                      setMaintAiAppliedMsg('');
+                    }}
+                    className="min-h-[42px] px-3 py-2 rounded-xl bg-surface-elevated hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-300 transition"
+                    title="Đặt lại toàn bộ chu kỳ về mặc định"
+                  >
+                    Đặt lại
+                  </button>
+                )}
+              </div>
+
+              {/* Form hỏi bổ sung thông tin xe nếu còn thiếu */}
+              {showSpecsForm && (
+                <form
+                  onSubmit={handleSpecsSubmit}
+                  className="bg-surface-input border border-slate-700 rounded-2xl p-3.5 space-y-3 animate-fade-in"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-200">Bổ sung thông tin xe</span>
+                    <button
+                      type="button"
+                      onClick={() => setShowSpecsForm(false)}
+                      className="p-1 text-slate-400 hover:text-slate-200"
+                      aria-label="Đóng form thông tin xe"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="col-span-2">
+                      <label className="text-[11px] text-slate-400 block mb-1">Dòng xe chi tiết *</label>
+                      <input
+                        type="text"
+                        value={specModelName}
+                        onChange={(e) => setSpecModelName(e.target.value)}
+                        placeholder="VD: Honda Winner V1"
+                        maxLength={80}
+                        className="glass-input w-full text-xs !min-h-[40px] !py-1.5"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[11px] text-slate-400 block mb-1">Đời xe *</label>
+                      <input
+                        type="number"
+                        min={1980}
+                        max={2027}
+                        value={specModelYear}
+                        onChange={(e) => setSpecModelYear(e.target.value)}
+                        placeholder="2017"
+                        className="glass-input w-full text-xs !min-h-[40px] !py-1.5 num-tabular"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[11px] text-slate-400 block mb-1">Phân loại xe</label>
+                      <select
+                        value={specSubtype}
+                        onChange={(e) => setSpecSubtype(e.target.value)}
+                        className="glass-input w-full text-xs !min-h-[40px] !py-1.5"
+                      >
+                        {(SUBTYPE_OPTIONS[vehicleType] || SUBTYPE_OPTIONS.Motorcycle).map((opt) => (
+                          <option key={opt.id} value={opt.id} className="bg-slate-900">
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-[11px] text-slate-400 block mb-1">Loại nhớt đang dùng</label>
+                      <select
+                        value={specOilGrade}
+                        onChange={(e) => setSpecOilGrade(e.target.value)}
+                        className="glass-input w-full text-xs !min-h-[40px] !py-1.5"
+                      >
+                        {OIL_GRADE_OPTIONS.map((opt) => (
+                          <option key={opt.id} value={opt.id} className="bg-slate-900">
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={maintAiLoading}
+                    className="w-full min-h-[40px] rounded-xl bg-brand-400 hover:bg-brand-300 text-slate-950 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Lưu & Lấy gợi ý Gemini AI</span>
+                  </button>
+                </form>
+              )}
+
+              {maintAiError && (
+                <p className="text-xs text-amber-300 bg-amber-500/10 border border-amber-400/25 rounded-xl px-3 py-2">
+                  {maintAiError}
+                </p>
+              )}
+
+              {maintAiAppliedMsg && (
+                <p className="text-xs text-brand-300 bg-brand-400/10 border border-brand-400/25 rounded-xl px-3 py-2 flex items-center gap-1.5">
+                  <Check className="w-4 h-4 flex-shrink-0" />
+                  <span>{maintAiAppliedMsg}</span>
+                </p>
+              )}
+
+              {/* Bảng xem trước kết quả AI + Nút Áp dụng 1 chạm */}
+              {maintAiPreview && (
+                <div className="bg-surface-input border border-brand-400/35 rounded-2xl p-3.5 space-y-3 animate-fade-in">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-xs text-slate-200 leading-relaxed">{maintAiPreview.summary}</p>
+                    <button
+                      type="button"
+                      onClick={() => setMaintAiPreview(null)}
+                      className="p-1 text-slate-400 hover:text-slate-200 flex-shrink-0"
+                      aria-label="Đóng xem trước AI"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="max-h-52 overflow-y-auto space-y-1.5 pr-1">
+                    {maintAiPreview.items.map((aiItem) => {
+                      const matched = maintenanceList.find((m) => m.id === aiItem.id);
+                      if (!matched) return null;
+                      const changed = matched.intervalKm !== aiItem.intervalKm;
+                      return (
+                        <div
+                          key={aiItem.id}
+                          className="flex items-center justify-between gap-2 text-xs bg-slate-900/70 rounded-xl px-2.5 py-2 border border-slate-800"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-semibold text-slate-100 truncate">{matched.shortLabel}</p>
+                            {aiItem.reason && (
+                              <p className="text-[10px] text-slate-400 truncate">{aiItem.reason}</p>
+                            )}
+                          </div>
+                          <div className="text-right flex-shrink-0 num-tabular">
+                            {changed && (
+                              <span className="text-[10px] text-slate-500 line-through mr-1.5">
+                                {matched.intervalKm.toLocaleString('vi-VN')}
+                              </span>
+                            )}
+                            <span className="font-bold text-brand-300">
+                              {aiItem.intervalKm.toLocaleString('vi-VN')} km
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleApplyAllAiIntervals}
+                    className="w-full min-h-[42px] rounded-xl bg-brand-400 hover:bg-brand-300 text-slate-950 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 transition active:scale-[0.98]"
+                  >
+                    <Check className="w-4 h-4" />
+                    <span>Áp dụng tất cả (1 chạm)</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Danh sách từng hạng mục bảo dưỡng */}
           <div className="space-y-3">

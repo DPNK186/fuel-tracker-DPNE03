@@ -3,8 +3,9 @@
 
 const OAUTH_WORKER_URL = (import.meta.env.VITE_OAUTH_WORKER_URL || 'https://fuel-tracker-dpne03.dpn-e103a.workers.dev').trim().replace(/\/+$/, '');
 const AI_COOLDOWN_MS = 5000;
-const TIRE_CACHE_KEY = 'ai_tire_advice_cache_v1';
-const TIRE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 ngày
+const TIRE_CACHE_KEY = 'ai_tire_advice_cache_v2';
+const MAINTENANCE_CACHE_KEY = 'ai_maintenance_advice_cache_v1';
+const ADVICE_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 ngày
 
 let lastAiCallAt = 0;
 
@@ -104,31 +105,43 @@ export async function normalizeExpenseWithAI({ notes, category, amount, odometer
   });
 }
 
-function readTireCache() {
+function readCache(storageKey) {
   try {
-    const raw = localStorage.getItem(TIRE_CACHE_KEY);
+    const raw = localStorage.getItem(storageKey);
     return raw ? JSON.parse(raw) : {};
   } catch {
     return {};
   }
 }
 
-function writeTireCache(cacheObj) {
+function writeCache(storageKey, cacheObj) {
   try {
     // Giữ tối đa 25 mục gần nhất tránh phình localStorage
     const entries = Object.entries(cacheObj)
       .sort((a, b) => (b[1]?.cachedAt || 0) - (a[1]?.cachedAt || 0))
       .slice(0, 25);
-    localStorage.setItem(TIRE_CACHE_KEY, JSON.stringify(Object.fromEntries(entries)));
+    localStorage.setItem(storageKey, JSON.stringify(Object.fromEntries(entries)));
   } catch {
     // Bỏ qua nếu bộ nhớ đầy
   }
 }
 
+export function getCachedTireAdvice({ vehicleName, vehicleType }) {
+  const cleanName = (vehicleName || '').trim().toLowerCase();
+  if (!cleanName) return null;
+  const cacheKey = `${cleanName}|${vehicleType === 'Car' ? 'Car' : 'Motorcycle'}`;
+  const cache = readCache(TIRE_CACHE_KEY);
+  const entry = cache[cacheKey];
+  if (entry && entry.data?.matrix && Date.now() - entry.cachedAt < ADVICE_CACHE_TTL_MS) {
+    return { ...entry.data, fromCache: true };
+  }
+  return null;
+}
+
 /**
- * Tra cứu gợi ý áp suất lốp chuyên sâu theo dòng xe bằng Gemini AI (có cache 30 ngày)
+ * Tra cứu trọn bộ trọng lượng xe & ma trận áp suất lốp (tải × nhu cầu) bằng Gemini AI (cache 30 ngày)
  */
-export async function fetchTireAdviceWithAI({ vehicleName, vehicleType, weightKg, loadId, usageId, forceRefresh = false }) {
+export async function fetchTireAdviceWithAI({ vehicleName, vehicleType, loadId, usageId, forceRefresh = false }) {
   const cleanName = (vehicleName || '').trim().slice(0, 80);
   if (!cleanName) {
     const err = new Error('Chưa có tên xe để tra cứu AI.');
@@ -136,10 +149,11 @@ export async function fetchTireAdviceWithAI({ vehicleName, vehicleType, weightKg
     throw err;
   }
 
-  const cacheKey = `${cleanName.toLowerCase()}|${vehicleType}|${weightKg || ''}|${loadId}|${usageId}`;
-  const cache = readTireCache();
+  const normalizedType = vehicleType === 'Car' ? 'Car' : 'Motorcycle';
+  const cacheKey = `${cleanName.toLowerCase()}|${normalizedType}`;
+  const cache = readCache(TIRE_CACHE_KEY);
 
-  if (!forceRefresh && cache[cacheKey] && Date.now() - cache[cacheKey].cachedAt < TIRE_CACHE_TTL_MS) {
+  if (!forceRefresh && cache[cacheKey] && cache[cacheKey].data?.matrix && Date.now() - cache[cacheKey].cachedAt < ADVICE_CACHE_TTL_MS) {
     return { ...cache[cacheKey].data, fromCache: true };
   }
 
@@ -147,8 +161,7 @@ export async function fetchTireAdviceWithAI({ vehicleName, vehicleType, weightKg
 
   const data = await postWorkerJson('/vehicle-advice', {
     vehicleName: cleanName,
-    vehicleType: vehicleType === 'Car' ? 'Car' : 'Motorcycle',
-    weightKg: weightKg ? Number(weightKg) : null,
+    vehicleType: normalizedType,
     loadId,
     usageId
   });
@@ -157,7 +170,55 @@ export async function fetchTireAdviceWithAI({ vehicleName, vehicleType, weightKg
     cachedAt: Date.now(),
     data
   };
-  writeTireCache(cache);
+  writeCache(TIRE_CACHE_KEY, cache);
+
+  return { ...data, fromCache: false };
+}
+
+/**
+ * Gợi ý trọn bộ mốc bảo dưỡng theo dòng xe, đời xe & loại nhớt bằng Gemini AI (có cache 30 ngày)
+ */
+export async function fetchMaintenanceAdviceWithAI({
+  vehicleName,
+  vehicleType,
+  modelYear,
+  subtype,
+  oilGrade,
+  itemIds,
+  forceRefresh = false
+}) {
+  const cleanName = (vehicleName || '').trim().slice(0, 80);
+  if (cleanName.length < 2) {
+    const err = new Error('Vui lòng nhập tên dòng xe cụ thể hơn.');
+    err.code = 'invalid_input';
+    throw err;
+  }
+
+  const parsedYear = modelYear ? Number(modelYear) : null;
+  const idsKey = Array.isArray(itemIds) ? itemIds.join(',') : '';
+  const cacheKey = `${cleanName.toLowerCase()}|${vehicleType}|${parsedYear || ''}|${subtype || ''}|${oilGrade || 'standard'}|${idsKey}`;
+  const cache = readCache(MAINTENANCE_CACHE_KEY);
+
+  if (!forceRefresh && cache[cacheKey] && Date.now() - cache[cacheKey].cachedAt < ADVICE_CACHE_TTL_MS) {
+    return { ...cache[cacheKey].data, fromCache: true };
+  }
+
+  enforceClientCooldown();
+
+  const data = await postWorkerJson('/maintenance-advice', {
+    vehicleName: cleanName,
+    vehicleType: vehicleType === 'Car' ? 'Car' : 'Motorcycle',
+    modelYear: parsedYear,
+    subtype: subtype || '',
+    oilGrade: oilGrade || 'standard',
+    itemIds
+  });
+
+  cache[cacheKey] = {
+    cachedAt: Date.now(),
+    data
+  };
+  writeCache(MAINTENANCE_CACHE_KEY, cache);
 
   return { ...data, fromCache: false };
 }

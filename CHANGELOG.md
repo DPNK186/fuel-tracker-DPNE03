@@ -2,6 +2,18 @@
 
 Tất cả các thay đổi quan trọng của dự án sẽ được ghi nhận tại đây.
 
+## 🚀 [1.4.1] - 2026-12-10
+
+### Added & Improved (Gợi ý Bảo dưỡng AI 1 Chạm & Cache Trọn Gói Áp Suất Lốp)
+
+- **Gợi ý Mốc bảo dưỡng từ Gemini AI — Áp dụng 1 chạm (`UtilitiesView.jsx`, `aiAssistant.js`, `oauth-worker.js`):**
+  - Thêm endpoint `POST /maintenance-advice` trên Cloudflare Worker (kèm bảo vệ Origin, Rate Limit IP, Edge Cache 24h, `system_instruction` cố định chống Prompt Injection và hậu kiểm whitelist `ALLOWED_MAINTENANCE_IDS`).
+  - Thêm nút **Gợi ý mốc từ AI** ngay trên tab **Mốc bảo dưỡng**. Nếu xe chưa có đủ thông tin (**Dòng xe chi tiết**, **Đời xe / năm SX**, **Phân loại**, **Loại nhớt đang dùng**), app tự động hỏi bổ sung và lưu riêng theo từng xe.
+  - Hiển thị bảng xem trước so sánh chu kỳ cũ → mới kèm lý do ngắn từ Gemini AI và nút **Áp dụng tất cả (1 chạm)**.
+- **Cache trọn gói Áp suất lốp Gemini AI (`oauth-worker.js`, `aiAssistant.js`, `UtilitiesView.jsx`):**
+  - Endpoint `POST /vehicle-advice` trả về trọn gói trong 1 lần gọi: **trọng lượng không tải chuẩn (`weightKg`)**, **lời khuyên**, và đầy đủ ma trận **`matrix[loadId][usageId]`** (3 mức tải × 3 nhu cầu: Đi phố / Tiêu chuẩn / Đường trường).
+  - Lưu cache 30 ngày theo dòng xe (`ai_tire_advice_cache_v2`) và tự động điền `weightKg`; khi đổi số người ngồi hoặc nhu cầu di chuyển, số liệu cập nhật tức thì từ cache mà không tốn thêm lượt gọi AI.
+
 ## 🚀 [1.4.0] - 2026-12-10
 
 ### Added & Improved (Tab Tiện ích, Chuẩn hóa Chi phí AI & Thanh điều hướng 5 Tab)

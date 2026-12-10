@@ -95,9 +95,15 @@ Google OAuth yêu cầu `Client Secret` để đổi lấy `refresh_token`. Vì 
 
 ---
 
-## Phần 4: Kích hoạt Gemini Vision AI miễn phí để Quét ODO (qua Cloudflare Worker)
+## Phần 4: Kích hoạt Gemini AI miễn phí qua Cloudflare Worker (Quét ODO, Chuẩn hóa Chi phí & Tiện ích)
 
-Ứng dụng hỗ trợ chế độ **Hybrid ODO OCR**: khi có mạng sẽ cắt đúng vùng số ODO (JPEG ~20–60KB) gửi qua chính Cloudflare Worker hiện có để **Gemini Vision AI** đọc chính xác cả đồng hồ LCD 7-đoạn và đồng hồ cơ bị nghiêng/chói sáng; khi mất mạng hoặc hết hạn mức miễn phí (429) sẽ tự động chuyển về OCR Offline (`tesseract.js`).
+Ứng dụng sử dụng chính Cloudflare Worker hiện có làm **AI Proxy** để giữ kín `GEMINI_API_KEY` phía server và bảo vệ hạn mức miễn phí cho mọi người dùng:
+- `POST /ocr-odo`: Quét chỉ số ODO từ vùng ảnh cắt (tự động fallback sang OCR Offline `tesseract.js` khi mất mạng hoặc quá tải).
+- `POST /normalize-expense`: Chuẩn hóa ghi chú chi phí tự do, bóc tách tiền/ODO và gắn thẻ `maintenanceItems`.
+- `POST /vehicle-advice`: Tra cứu trọng lượng xe và ma trận áp suất lốp (tải × nhu cầu) trong 1 lần gọi (Edge Cache 24h + Cache máy 30 ngày).
+- `POST /maintenance-advice`: Gợi ý trọn bộ mốc bảo dưỡng theo dòng xe, đời xe và loại nhớt (Edge Cache 24h + Cache máy 30 ngày).
+
+Tất cả endpoint AI đều áp dụng khóa `ALLOWED_ORIGINS`, Rate Limit theo IP (`8 req/phút`, `30 req/ngày` qua `caches.default`), `system_instruction` cố định chống Prompt Injection và hậu kiểm cấu trúc JSON đầu ra.
 
 ### Bước 1: Lấy `GEMINI_API_KEY` miễn phí (không cần thẻ tín dụng)
 1. Truy cập [Google AI Studio — API Keys](https://aistudio.google.com/apikey) và đăng nhập bằng tài khoản Google của bạn.

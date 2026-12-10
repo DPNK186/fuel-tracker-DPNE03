@@ -19,6 +19,11 @@
 * **Chụp ảnh và nén biên lai**:
   * Cho phép chụp ảnh trực tiếp từ camera hoặc tải ảnh biên lai bảo dưỡng/chi phí lên để lưu trữ cùng lịch sử.
   * Tích hợp thuật toán nén ảnh tự động bằng HTML5 Canvas (giảm dung lượng ảnh từ 5MB xuống còn ~50KB) giúp tiết kiệm bộ nhớ máy và chống lag app.
+* **Tiện ích Bảo dưỡng & Áp suất lốp thông minh (Hybrid Offline + Gemini AI)**:
+  * Tra cứu áp suất lốp trước/sau theo phân khúc, trọng lượng xe, số người ngồi và nhu cầu di chuyển (`kg/cm²` ↔ `PSI`), hỗ trợ hỏi Gemini AI 1 lần và lưu cache trọn gói cả ma trận tải × nhu cầu.
+  * Theo dõi mốc bảo dưỡng định kỳ theo ODO thực tế và lịch sử chi phí; hỗ trợ tùy chỉnh chu kỳ từng hạng mục hoặc dùng Gemini AI gợi ý trọn bộ theo dòng xe, đời xe và loại nhớt chỉ với 1 chạm.
+* **Chuẩn hóa Chi phí & Quét ODO bằng Gemini AI**:
+  * Tự động chuẩn hóa ghi chú chi phí tự do thành danh mục, số tiền, ODO và gắn thẻ hạng mục bảo dưỡng đồng bộ với tab Tiện ích (đi qua Cloudflare Worker Proxy bảo vệ API key, chống Prompt Injection và giới hạn tần suất).
 * **Tối ưu hóa dung lượng Assets**: Tạo các phiên bản logo in-app (128x128px ~38KB) và favicon (32x32px ~3.4KB) dung lượng siêu nhỏ từ ảnh gốc 1.7MB để giảm thiểu băng thông mạng và tăng tốc độ hiển thị tức thì.
 * **Độ rộng Responsive**: Giao diện thiết kế theo chuẩn di động hiện đại nhưng co giãn mượt mà khi đổi kích thước trên cả tablet và máy tính lớn.
 
