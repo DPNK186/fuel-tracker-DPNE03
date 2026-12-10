@@ -8,7 +8,7 @@ Tất cả các thay đổi quan trọng của dự án sẽ được ghi nhận
 
 - **Thêm menu thứ 5 — Tab Tiện ích (`UtilitiesView.jsx`, `vehicleUtilities.js`):**
   - **Gợi ý Áp suất lốp trước / sau:** Tự động nhận diện phân khúc từ xe đang chọn, hỗ trợ tùy chỉnh trọng lượng không tải, số người ngồi/tải trọng và nhu cầu di chuyển (đi phố êm ái / tiêu chuẩn / đi xa - cao tốc), chuyển nhanh đơn vị `kg/cm²` ↔ `PSI` (100% offline), kèm tùy chọn tra cứu sâu theo dòng xe bằng Gemini AI (có cache 30 ngày).
-  - **Gợi ý Mốc bảo dưỡng theo ODO & lịch sử:** Tự động đọc ODO hiện tại và đối chiếu lịch sử chi phí (hỗ trợ cả thẻ chuẩn mới lẫn nhận diện từ khóa cho dữ liệu cũ), hiển thị trạng thái **Quá hạn / Sắp đến / Ổn định** cùng nút **Ghi nhận** mở nhanh sang biểu mẫu Chi phí.
+  - **Gợi ý Mốc bảo dưỡng theo ODO & lịch sử:** Tự động đọc ODO hiện tại và đối chiếu lịch sử chi phí (hỗ trợ cả thẻ chuẩn mới lẫn nhận diện từ khóa cho dữ liệu cũ), hiển thị trạng thái **Quá hạn / Sắp đến / Ổn định** cùng nút **Ghi nhận** mở nhanh sang biểu mẫu Chi phí. Tách chu kỳ nhớt máy theo dòng xe (tay ga/côn tay 2.500 km, xe số 2.000 km, nhớt láp 5.000 km, bugi xe máy 12.000 km) và cho phép **tùy chỉnh chu kỳ km** theo từng hạng mục & từng xe.
 - **Chuẩn hóa dữ liệu Chi phí bằng Gemini AI (`ExpenseForm.jsx`, `aiAssistant.js`):**
   - Bổ sung nút **Chuẩn hóa AI** giúp tự động phân loại danh mục, bóc tách số tiền/ODO, chuẩn hóa ghi chú tiếng Việt và gắn thẻ `maintenanceItems` đồng bộ trực tiếp với tab Tiện ích.
   - Bổ sung dãy chip chọn nhanh hạng mục bảo dưỡng hoạt động 100% offline và hiển thị thẻ bảo dưỡng trên danh sách lịch sử chi phí (tương thích ngược hoàn toàn với Google Drive Sync).

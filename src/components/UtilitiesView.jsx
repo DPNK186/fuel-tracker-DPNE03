@@ -16,7 +16,8 @@ import {
   Loader2,
   RefreshCw,
   Car,
-  Bike
+  Bike,
+  SlidersHorizontal
 } from 'lucide-react';
 import {
   TIRE_PROFILES,
@@ -59,6 +60,18 @@ export default function UtilitiesView({ currentVehicleId, onLogMaintenance }) {
   // State cho ODO ghi đè tạm thời ở tab Bảo dưỡng
   const [overrideOdo, setOverrideOdo] = useState('');
 
+  // State tùy chỉnh chu kỳ km theo từng xe & hạng mục (lưu localStorage)
+  const [customIntervalsByVehicle, setCustomIntervalsByVehicle] = useState(() => {
+    try {
+      const raw = localStorage.getItem('maintenance_custom_intervals_v1');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [editingIntervalId, setEditingIntervalId] = useState(null);
+  const [intervalDraft, setIntervalDraft] = useState('');
+
   // Tự động đồng bộ phân khúc & tải trọng khi đổi xe
   useEffect(() => {
     setProfileId(detected.profileId);
@@ -67,6 +80,8 @@ export default function UtilitiesView({ currentVehicleId, onLogMaintenance }) {
     setAiAdvice(null);
     setAiError('');
     setOverrideOdo('');
+    setEditingIntervalId(null);
+    setIntervalDraft('');
   }, [activeVehicle?.id, detected.profileId, vehicleType]);
 
   // Xóa kết quả AI cũ khi đổi thông số tải/nhu cầu/trọng lượng
@@ -114,9 +129,39 @@ export default function UtilitiesView({ currentVehicleId, onLogMaintenance }) {
     return Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : detectedOdo;
   }, [overrideOdo, detectedOdo]);
 
+  const activeCustomIntervals = useMemo(() => {
+    if (!activeVehicle) return {};
+    return customIntervalsByVehicle[activeVehicle.id.toString()] || {};
+  }, [customIntervalsByVehicle, activeVehicle]);
+
+  const updateCustomInterval = (itemId, kmValue) => {
+    if (!activeVehicle) return;
+    const vKey = activeVehicle.id.toString();
+    setCustomIntervalsByVehicle((prev) => {
+      const next = { ...prev };
+      const vehicleMap = { ...(next[vKey] || {}) };
+      if (kmValue === null) {
+        delete vehicleMap[itemId];
+      } else {
+        vehicleMap[itemId] = kmValue;
+      }
+      if (Object.keys(vehicleMap).length === 0) {
+        delete next[vKey];
+      } else {
+        next[vKey] = vehicleMap;
+      }
+      try {
+        localStorage.setItem('maintenance_custom_intervals_v1', JSON.stringify(next));
+      } catch {
+        // Bỏ qua nếu bộ nhớ đầy
+      }
+      return next;
+    });
+  };
+
   const maintenanceList = useMemo(
-    () => evaluateMaintenanceSchedule(activeVehicle, effectiveOdo, vehicleExpenses),
-    [activeVehicle, effectiveOdo, vehicleExpenses]
+    () => evaluateMaintenanceSchedule(activeVehicle, effectiveOdo, vehicleExpenses, activeCustomIntervals),
+    [activeVehicle, effectiveOdo, vehicleExpenses, activeCustomIntervals]
   );
 
   const maintenanceSummary = useMemo(() => {
@@ -514,9 +559,35 @@ export default function UtilitiesView({ currentVehicleId, onLogMaintenance }) {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <h4 className="text-sm font-bold text-slate-100">{item.label}</h4>
-                      <p className="text-[11px] text-slate-400 mt-0.5 num-tabular">
-                        Chu kỳ chuẩn: mỗi <span className="text-slate-200 font-semibold">{item.intervalKm.toLocaleString('vi-VN')} km</span>
-                      </p>
+                      <div className="flex items-center flex-wrap gap-2 mt-0.5">
+                        <p className="text-[11px] text-slate-400 num-tabular">
+                          Chu kỳ:{' '}
+                          <span className="text-slate-200 font-semibold">
+                            {item.intervalKm.toLocaleString('vi-VN')} km
+                          </span>
+                          {item.isCustomInterval && (
+                            <span className="ml-1.5 text-[10px] font-bold text-sky-300 bg-sky-400/15 px-1.5 py-0.5 rounded-md">
+                              Tùy chỉnh
+                            </span>
+                          )}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (editingIntervalId === item.id) {
+                              setEditingIntervalId(null);
+                            } else {
+                              setEditingIntervalId(item.id);
+                              setIntervalDraft(item.intervalKm.toString());
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 text-[10px] font-semibold text-slate-400 hover:text-brand-300 px-1.5 py-0.5 rounded-md hover:bg-slate-800 transition"
+                          title="Tùy chỉnh chu kỳ theo loại nhớt / phụ tùng đang dùng"
+                        >
+                          <SlidersHorizontal className="w-3 h-3" />
+                          <span>Chỉnh</span>
+                        </button>
+                      </div>
                     </div>
 
                     <span className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-xl border flex-shrink-0 ${badgeStyle}`}>
@@ -532,6 +603,70 @@ export default function UtilitiesView({ currentVehicleId, onLogMaintenance }) {
                         : 'Chưa ghi nhận'}
                     </span>
                   </div>
+
+                  {/* Khung chỉnh chu kỳ inline theo loại nhớt / phụ tùng thực tế */}
+                  {editingIntervalId === item.id && (
+                    <div className="bg-surface-input border border-brand-400/30 rounded-xl p-3 space-y-2.5 animate-fade-in">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          min={500}
+                          max={200000}
+                          step={500}
+                          value={intervalDraft}
+                          onChange={(e) => setIntervalDraft(e.target.value)}
+                          className="glass-input !min-h-[38px] !py-1.5 text-xs flex-1 num-tabular"
+                          placeholder="Số km chu kỳ"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const val = Number(intervalDraft);
+                            if (Number.isFinite(val) && val >= 500 && val <= 200000) {
+                              updateCustomInterval(item.id, Math.round(val));
+                              setEditingIntervalId(null);
+                            }
+                          }}
+                          className="min-h-[38px] px-3 rounded-xl bg-brand-400 hover:bg-brand-300 text-slate-950 text-xs font-bold transition"
+                        >
+                          Lưu
+                        </button>
+                        {item.isCustomInterval && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              updateCustomInterval(item.id, null);
+                              setEditingIntervalId(null);
+                            }}
+                            className="min-h-[38px] px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition"
+                          >
+                            Mặc định
+                          </button>
+                        )}
+                      </div>
+                      {item.presets && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {item.presets.map((presetKm) => (
+                            <button
+                              key={presetKm}
+                              type="button"
+                              onClick={() => {
+                                updateCustomInterval(item.id, presetKm);
+                                setEditingIntervalId(null);
+                              }}
+                              className={`text-[11px] font-semibold px-2.5 py-1 rounded-lg border num-tabular transition ${
+                                item.intervalKm === presetKm
+                                  ? 'bg-brand-400/20 border-brand-400/40 text-brand-300'
+                                  : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500'
+                              }`}
+                            >
+                              {presetKm.toLocaleString('vi-VN')} km
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {/* Thanh tiến độ */}
                   <div className="w-full h-2 bg-slate-900 rounded-full overflow-hidden">

@@ -235,9 +235,11 @@ export const MAINTENANCE_CATALOG = [
     label: 'Thay nhớt động cơ',
     shortLabel: 'Nhớt máy',
     appliesTo: ['Motorcycle', 'Car'],
-    intervals: { Motorcycle: 1500, Car: 5000 },
-    keywords: ['nhot may', 'dau may', 'nhot dong co', 'dau dong co', 'thay nhot', 'thay dau', 'motul', 'castrol', 'shell', 'mobil', 'idemat', 'liquimoly', 'liqui moly', 'nhot'],
-    tip: 'Giúp bôi trơn, làm mát và bảo vệ động cơ khỏi mài mòn.'
+    intervals: { Motorcycle: 2000, Car: 5000 },
+    motoIntervals: { underbone: 2000, scooter: 2500, manual_clutch: 2500 },
+    presets: { Motorcycle: [1500, 2000, 2500, 3000], Car: [5000, 7500, 10000] },
+    keywords: ['nhot may', 'dau may', 'nhot dong co', 'dau dong co', 'thay nhot', 'thay dau', 'motul', 'castrol', 'shell', 'mobil', 'idemat', 'liquimoly', 'liqui moly', 'repsol', 'nhot'],
+    tip: 'Nhớt bán tổng hợp: 1.500–2.000 km; nhớt tổng hợp toàn phần (Repsol Racing, Motul 7100/300V...) hoặc xe ga đời mới: 2.500–3.000 km.'
   },
   {
     id: 'gear_oil',
@@ -246,8 +248,9 @@ export const MAINTENANCE_CATALOG = [
     appliesTo: ['Motorcycle'],
     motoSubtypes: ['scooter'],
     intervals: { Motorcycle: 5000 },
+    presets: { Motorcycle: [4000, 5000, 6000] },
     keywords: ['nhot lap', 'dau lap', 'hop so lap', 'lap'],
-    tip: 'Nên thay mỗi 3 lần thay nhớt máy (~5.000 km) để bộ truyền động êm.'
+    tip: 'Nên thay mỗi 2 lần thay nhớt máy (~5.000 km) để bộ truyền động êm.'
   },
   {
     id: 'oil_filter',
@@ -281,9 +284,10 @@ export const MAINTENANCE_CATALOG = [
     label: 'Kiểm tra / thay bugi',
     shortLabel: 'Bugi',
     appliesTo: ['Motorcycle', 'Car'],
-    intervals: { Motorcycle: 8000, Car: 40000 },
-    keywords: ['bugi', 'bu gi', 'spark plug', 'ngk', 'denso'],
-    tip: 'Bugi tốt giúp đánh lửa đều, dễ đề nổ và tiết kiệm xăng.'
+    intervals: { Motorcycle: 12000, Car: 40000 },
+    presets: { Motorcycle: [10000, 12000, 16000, 24000], Car: [30000, 40000, 60000] },
+    keywords: ['bugi', 'bu gi', 'spark plug', 'ngk', 'denso', 'iridium'],
+    tip: 'Bugi hãng khuyến nghị 10.000–16.000 km; bugi Iridium có thể chạy 20.000–25.000 km.'
   },
   {
     id: 'belt_cvt',
@@ -402,9 +406,10 @@ export function inferMaintenanceItemsFromText(notes = '', category = '') {
 /**
  * Đánh giá trạng thái từng mốc bảo dưỡng theo ODO hiện tại & lịch sử chi phí
  */
-export function evaluateMaintenanceSchedule(vehicle, currentOdo, expenses = []) {
+export function evaluateMaintenanceSchedule(vehicle, currentOdo, expenses = [], customIntervals = {}) {
   const catalog = getMaintenanceCatalogForVehicle(vehicle);
   const type = vehicle?.type === 'Car' ? 'Car' : 'Motorcycle';
+  const { motoSubtype } = detectVehicleProfile(vehicle);
   const odo = Number(currentOdo) || 0;
 
   // Sắp xếp chi phí mới nhất lên trước (ưu tiên ODO cao nhất, sau đó đến ngày gần nhất)
@@ -417,7 +422,13 @@ export function evaluateMaintenanceSchedule(vehicle, currentOdo, expenses = []) 
   const soonThresholdMin = type === 'Car' ? 1000 : 300;
 
   const items = catalog.map((item) => {
-    const intervalKm = item.intervals[type] || 5000;
+    const defaultIntervalKm =
+      (type === 'Motorcycle' && motoSubtype && item.motoIntervals?.[motoSubtype]) ||
+      item.intervals[type] ||
+      5000;
+    const customVal = Number(customIntervals?.[item.id]);
+    const isCustomInterval = Number.isFinite(customVal) && customVal >= 500 && customVal <= 200000;
+    const intervalKm = isCustomInterval ? Math.round(customVal) : defaultIntervalKm;
 
     // Tìm lần thực hiện gần nhất trong lịch sử chi phí
     let lastRecord = null;
@@ -473,6 +484,9 @@ export function evaluateMaintenanceSchedule(vehicle, currentOdo, expenses = []) 
     return {
       ...item,
       intervalKm,
+      defaultIntervalKm,
+      isCustomInterval,
+      presets: item.presets?.[type] || null,
       lastOdo: lastRecord?.odometer ? Number(lastRecord.odometer) : null,
       lastDate: lastRecord?.date || null,
       lastNotes: lastRecord?.notes || null,
