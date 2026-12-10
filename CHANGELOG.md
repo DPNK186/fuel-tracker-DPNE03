@@ -8,7 +8,7 @@ Tất cả các thay đổi quan trọng của dự án sẽ được ghi nhận
 
 - **Thêm Card nhắc Mốc bảo dưỡng ngay trên Trang chủ / Tổng quan (`Dashboard.jsx`, `UtilitiesView.jsx`, `App.jsx`):**
   - Tự động hiển thị theo 3 trạng thái của xe hiện tại: **Quá hạn / Sắp đến hạn** (nêu rõ hạng mục ưu tiên, mốc ODO, số km còn lại/vượt quá + nút **Ghi nhận đã làm**), **Chưa khai báo lần đầu** (nhắc nhở cần chú ý + nút **Khai báo bảo dưỡng**), hoặc **Ổn định** (hiển thị mốc bảo dưỡng tiếp theo gần nhất).
-  - Bấm **Chi tiết** trên card sẽ mở thẳng sang tab `Tiện ích → Mốc bảo dưỡng`.
+  - Bấm **Chi tiết** trên hàng tiêu đề card sẽ mở thẳng sang tab `Tiện ích → Mốc bảo dưỡng`; tối ưu khoảng cách giữa các card và vùng đệm trên/dưới cho gọn gàng.
 
 ## 🚀 [1.4.2] - 2026-12-10
 

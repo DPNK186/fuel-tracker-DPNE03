@@ -593,7 +593,7 @@ export default function App() {
       </header>
 
       {/* Main App Workspace */}
-      <main className="flex-1 px-4 py-5 overflow-y-auto">
+      <main className="flex-1 px-4 py-3.5 overflow-y-auto">
         {activeTab === 'dashboard' && (
           <Dashboard 
             currentVehicleId={currentVehicleId}

@@ -272,7 +272,7 @@ export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehic
   }
 
   return (
-    <div className="space-y-5 max-w-lg mx-auto pb-24">
+    <div className="space-y-3.5 sm:space-y-4 max-w-lg mx-auto pb-24">
       {/* Banner Onboarding gợi ý thêm xe riêng khi dùng xe mẫu */}
       {isOnlySampleVehicle && (
         <button
@@ -296,7 +296,7 @@ export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehic
       )}
 
       {/* Vehicle Info Card - Đồng bộ động theo xe hiện tại */}
-      <div className="surface-card rounded-3xl p-4 sm:p-5 flex items-center justify-between animate-fade-in">
+      <div className="surface-card rounded-3xl p-3.5 sm:p-4 flex items-center justify-between animate-fade-in">
         <div className="flex items-center gap-3 min-w-0">
           <div className="bg-brand-400/15 p-3 rounded-2xl flex-shrink-0">
             {activeVehicle?.type === 'Motorcycle' ? (
@@ -338,7 +338,7 @@ export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehic
       {/* Card Mốc bảo dưỡng tiếp theo / Cần chú ý (chưa khai báo lần đầu) */}
       {maintenanceHighlight && (
         <div
-          className={`surface-card rounded-3xl p-4 sm:p-5 space-y-3 animate-fade-in ${
+          className={`surface-card rounded-3xl p-3.5 sm:p-4 space-y-2.5 animate-fade-in ${
             maintenanceHighlight.mode === 'overdue'
               ? 'border-rose-400/35 bg-rose-500/5'
               : maintenanceHighlight.mode === 'due_soon' || maintenanceHighlight.mode === 'needs_setup'
@@ -346,8 +346,8 @@ export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehic
               : 'border-brand-400/25'
           }`}
         >
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-start gap-3 min-w-0">
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-3 min-w-0 flex-1">
               <div
                 className={`w-10 h-10 rounded-2xl flex items-center justify-center flex-shrink-0 border ${
                   maintenanceHighlight.mode === 'overdue'
@@ -366,10 +366,10 @@ export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehic
                 )}
               </div>
 
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 flex-wrap">
                   <span
-                    className={`text-[11px] font-bold uppercase tracking-wider ${
+                    className={`text-[11px] font-bold uppercase tracking-wider leading-tight ${
                       maintenanceHighlight.mode === 'overdue'
                         ? 'text-rose-300'
                         : maintenanceHighlight.mode === 'due_soon' || maintenanceHighlight.mode === 'needs_setup'
@@ -382,29 +382,29 @@ export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehic
                       : maintenanceHighlight.mode === 'due_soon'
                       ? 'Sắp đến mốc bảo dưỡng'
                       : maintenanceHighlight.mode === 'needs_setup'
-                      ? 'Cần chú ý • Chưa khai báo lần đầu'
+                      ? 'Chưa khai báo lần đầu'
                       : 'Mốc bảo dưỡng tiếp theo'}
                   </span>
                   {maintenanceHighlight.attentionCount > 1 && (
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700 num-tabular">
-                      +{maintenanceHighlight.attentionCount - 1} mục khác
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700 num-tabular">
+                      +{maintenanceHighlight.attentionCount - 1}
                     </span>
                   )}
                 </div>
 
                 {maintenanceHighlight.mode === 'needs_setup' ? (
-                  <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                  <p className="text-xs text-slate-300 mt-0.5 leading-snug">
                     {maintenanceHighlight.currentOdo === 0
-                      ? 'Chưa có chỉ số ODO và lịch sử bảo dưỡng cho xe này. Hãy ghi nhận lần đầu hoặc mở Tiện ích để thiết lập chu kỳ chuẩn.'
-                      : `ODO hiện tại ${maintenanceHighlight.currentOdo.toLocaleString('vi-VN')} km nhưng chưa có lịch sử bảo dưỡng nào. Khai báo lần gần nhất để app nhắc mốc chính xác.`}
+                      ? 'Chưa có ODO & lịch sử bảo dưỡng.'
+                      : `ODO ${maintenanceHighlight.currentOdo.toLocaleString('vi-VN')} km • Chưa có lịch sử bảo dưỡng.`}
                   </p>
                 ) : (
                   maintenanceHighlight.primaryItem && (
-                    <div className="mt-1">
-                      <p className="text-sm font-bold text-slate-100 truncate">
+                    <div className="mt-0.5">
+                      <p className="text-sm font-bold text-slate-100 truncate leading-snug">
                         {maintenanceHighlight.primaryItem.label}
                       </p>
-                      <p className="text-xs text-slate-300 mt-0.5 num-tabular">
+                      <p className="text-xs text-slate-300 mt-0.5 num-tabular leading-snug">
                         Mốc:{' '}
                         <span className="font-bold text-slate-100">
                           {maintenanceHighlight.primaryItem.nextOdo.toLocaleString('vi-VN')} km
@@ -430,22 +430,32 @@ export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehic
                 )}
               </div>
             </div>
+
+            <button
+              type="button"
+              onClick={() => onOpenMaintenance && onOpenMaintenance()}
+              className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-surface-elevated hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold inline-flex items-center justify-center gap-0.5 flex-shrink-0 transition active:scale-95"
+            >
+              <span>Chi tiết</span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </button>
           </div>
 
-          <div className="flex items-center gap-2 pt-0.5">
-            {maintenanceHighlight.mode === 'needs_setup' ? (
-              <button
-                type="button"
-                onClick={() => onQuickAction && onQuickAction('expenses', true)}
-                className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/30 text-amber-200 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition active:scale-95"
-              >
-                <Wrench className="w-3.5 h-3.5" />
-                <span>Khai báo bảo dưỡng</span>
-              </button>
-            ) : (
+          {(maintenanceHighlight.mode === 'needs_setup' ||
+            ((maintenanceHighlight.mode === 'overdue' || maintenanceHighlight.mode === 'due_soon') &&
               maintenanceHighlight.primaryItem &&
-              (maintenanceHighlight.mode === 'overdue' || maintenanceHighlight.mode === 'due_soon') &&
-              onLogMaintenance && (
+              onLogMaintenance)) && (
+            <div className="pt-0.5">
+              {maintenanceHighlight.mode === 'needs_setup' ? (
+                <button
+                  type="button"
+                  onClick={() => onQuickAction && onQuickAction('expenses', true)}
+                  className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/30 text-amber-200 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition active:scale-95"
+                >
+                  <Wrench className="w-3.5 h-3.5" />
+                  <span>Khai báo bảo dưỡng lần đầu</span>
+                </button>
+              ) : (
                 <button
                   type="button"
                   onClick={() =>
@@ -456,23 +466,14 @@ export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehic
                       maintenanceItems: [maintenanceHighlight.primaryItem.id]
                     })
                   }
-                  className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl bg-brand-400/15 hover:bg-brand-400/25 border border-brand-400/35 text-brand-300 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition active:scale-95"
+                  className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-brand-400/15 hover:bg-brand-400/25 border border-brand-400/35 text-brand-300 text-xs font-bold inline-flex items-center justify-center gap-1.5 transition active:scale-95"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Ghi nhận đã làm</span>
                 </button>
-              )
-            )}
-
-            <button
-              type="button"
-              onClick={() => onOpenMaintenance && onOpenMaintenance()}
-              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-surface-elevated hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold inline-flex items-center justify-center gap-1 transition active:scale-95 ml-auto"
-            >
-              <span>Chi tiết</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
+              )}
+            </div>
+          )}
         </div>
       )}
 
