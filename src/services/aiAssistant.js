@@ -230,12 +230,16 @@ export async function fetchTireAdviceWithAI({ vehicleName, vehicleType, loadId, 
 
   enforceClientCooldown();
 
-  const data = await postWorkerJson('/vehicle-advice', {
-    vehicleName: cleanName,
-    vehicleType: normalizedType,
-    loadId,
-    usageId
-  });
+  const data = await postWorkerJson(
+    '/vehicle-advice',
+    {
+      vehicleName: cleanName,
+      vehicleType: normalizedType,
+      loadId,
+      usageId
+    },
+    30000
+  );
 
   cache[cacheKey] = {
     cachedAt: Date.now(),
@@ -276,14 +280,18 @@ export async function fetchMaintenanceAdviceWithAI({
 
   enforceClientCooldown();
 
-  const data = await postWorkerJson('/maintenance-advice', {
-    vehicleName: cleanName,
-    vehicleType: vehicleType === 'Car' ? 'Car' : 'Motorcycle',
-    modelYear: parsedYear,
-    subtype: subtype || '',
-    oilGrade: oilGrade || 'standard',
-    itemIds
-  });
+  const data = await postWorkerJson(
+    '/maintenance-advice',
+    {
+      vehicleName: cleanName,
+      vehicleType: vehicleType === 'Car' ? 'Car' : 'Motorcycle',
+      modelYear: parsedYear,
+      subtype: subtype || '',
+      oilGrade: oilGrade || 'standard',
+      itemIds
+    },
+    30000
+  );
 
   cache[cacheKey] = {
     cachedAt: Date.now(),

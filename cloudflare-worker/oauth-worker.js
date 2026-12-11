@@ -333,9 +333,13 @@ async function invokeGemini(model, apiKey, body) {
         'Content-Type': 'application/json',
         'x-goog-api-key': apiKey
       },
-      body: JSON.stringify(body)
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(14000)
     });
-  } catch {
+  } catch (err) {
+    if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+      return { ok: false, status: 504, code: 'upstream_timeout', error: 'Gemini API phản hồi quá chậm', model };
+    }
     return { ok: false, status: 502, code: 'upstream_network_error', error: 'Không thể kết nối tới Gemini API', model };
   }
 
@@ -387,8 +391,8 @@ async function callGemini(env, body, { tier = 'fast' } = {}) {
   let result = await invokeGemini(primaryModel, primaryKey, body);
   if (result.ok) return result;
 
-  // Tự động fallback model nếu model chính quá tải / hết quota tạm thời / không khả dụng (429 / 503 / 404)
-  if ((result.status === 429 || result.status === 503 || result.status === 404) && fallbackModel && fallbackModel !== primaryModel) {
+  // Tự động fallback model nếu model chính quá tải / hết quota tạm thời / phản hồi chậm / không khả dụng (429 / 503 / 504 / 404)
+  if ((result.status === 429 || result.status === 503 || result.status === 504 || result.status === 404) && fallbackModel && fallbackModel !== primaryModel) {
     const fallbackResult = await invokeGemini(fallbackModel, primaryKey, body);
     if (fallbackResult.ok) return fallbackResult;
     result = fallbackResult;
