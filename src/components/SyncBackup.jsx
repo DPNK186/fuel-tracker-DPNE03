@@ -209,7 +209,12 @@ export default function SyncBackup() {
       }
 
       showStatus('Đang đồng bộ dữ liệu...', 'info');
-      const result = await googleDriveService.executeMergeWithDecisions(checkResult.cloudData, checkResult.localData, [], {});
+      const result = await googleDriveService.executeMergeWithDecisions(
+        checkResult.cloudData,
+        checkResult.localData,
+        [],
+        checkResult.autoContentDecisions || {}
+      );
       const syncTime = result.timestamp;
       setLastSynced(syncTime);
       showStatus(`Đã đồng bộ: ${result.vehiclesCount} xe · ${result.refuelingsCount} đổ xăng · ${result.expensesCount} chi phí.`, 'success');
@@ -248,7 +253,12 @@ export default function SyncBackup() {
       }
 
       showStatus('Đang gộp dữ liệu...', 'info');
-      const result = await googleDriveService.executeMergeWithDecisions(checkResult.cloudData, checkResult.localData, [], {});
+      const result = await googleDriveService.executeMergeWithDecisions(
+        checkResult.cloudData,
+        checkResult.localData,
+        [],
+        checkResult.autoContentDecisions || {}
+      );
       setLastSynced(result.timestamp);
       showStatus('Đã khôi phục và gộp dữ liệu từ Google Drive.', 'success');
     });
@@ -577,12 +587,12 @@ export default function SyncBackup() {
         <div className="flex items-center gap-3 text-xs">
           <div>
             <span className="text-slate-500">Phiên bản: </span>
-            <span className="text-brand-400 font-semibold font-mono bg-brand-500/10 px-2 py-0.5 rounded border border-brand-500/10">v1.6.1</span>
+            <span className="text-brand-400 font-semibold font-mono bg-brand-500/10 px-2 py-0.5 rounded border border-brand-500/10">v1.6.2</span>
           </div>
           <div className="h-3 w-[1px] bg-slate-800"></div>
           <div>
             <span className="text-slate-500">Cập nhật: </span>
-            <span className="text-slate-300 font-medium">11/12/2026 17:02</span>
+            <span className="text-slate-300 font-medium">11/12/2026 17:06</span>
           </div>
         </div>
         <div className="text-[10px] text-slate-500 font-semibold pt-2 border-t border-slate-800/60 w-full mt-1">

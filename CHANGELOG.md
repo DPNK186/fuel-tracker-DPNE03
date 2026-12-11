@@ -2,6 +2,16 @@
 
 Tất cả các thay đổi quan trọng của dự án sẽ được ghi nhận tại đây.
 
+## 🚀 [1.6.2] - 2026-12-11
+
+### Improved (Đồng bộ Fast-Forward 3-Way theo `last_synced_cloud_timestamp`)
+
+- **Loại bỏ popup hỏi xác nhận thừa khi đồng bộ 1 chiều (`googleDrive.js`, `SyncBackup.jsx`):**
+  - Đối chiếu `cloudData.timestamp` với `google_drive_last_synced_cloud_timestamp` và cờ `google_drive_unsynced_changes`:
+    - Tự động **Fast-forward Upload** (`use_local`) khi Cloud không thay đổi kể từ lần đồng bộ trước.
+    - Tự động **Fast-forward Pull** (`use_cloud`) khi thiết bị chưa có chỉnh sửa mới và Cloud có bản mới hơn.
+    - Chỉ bật Modal Đối soát (và dừng Auto-Sync nền) khi **thực sự có xung đột 2 chiều**.
+
 ## 🚀 [1.6.1] - 2026-12-11
 
 ### Fixed (Tối ưu Tốc độ Gợi ý Bảo dưỡng AI & Giới hạn Tần suất Worker)

@@ -662,8 +662,13 @@ export const googleDriveService = {
           return { skipped: true, reason: 'discrepancies_need_manual_review' };
         }
 
-        // 4. Không có chênh lệch -> tự động hợp nhất và sao lưu ngầm
-        const result = await this.executeMergeWithDecisions(checkResult.cloudData, checkResult.localData, []);
+        // 4. Không có xung đột 2 chiều -> tự động hợp nhất (Fast-forward) và sao lưu ngầm
+        const result = await this.executeMergeWithDecisions(
+          checkResult.cloudData,
+          checkResult.localData,
+          [],
+          checkResult.autoContentDecisions || {}
+        );
         localStorage.setItem(LAST_AUTO_SYNC_KEY, Date.now().toString());
         return { synced: true, result };
       } catch (err) {
@@ -1643,13 +1648,39 @@ googleDriveService.inspectDiscrepancies = async function() {
     expenses: localExpenses,
     utilitiesData: exportUtilitiesData()
   };
-  const contentConflicts = inspectContentConflicts(cloudData, localData);
+  const rawContentConflicts = inspectContentConflicts(cloudData, localData);
+  const lastSyncedCloudTs = localStorage.getItem('google_drive_last_synced_cloud_timestamp');
+  const hasLocalUnsynced = localStorage.getItem('google_drive_unsynced_changes') === 'true';
+
+  // 3-way Fast-Forward check:
+  // 1) Cloud không đổi kể từ lần sync trước -> mọi khác biệt đều từ máy này vừa sửa -> tự động đẩy lên (use_local)
+  // 2) Máy này chưa sửa gì (!hasLocalUnsynced) & Cloud có bản mới hơn -> tự động kéo từ Cloud về (use_cloud)
+  // 3) Còn lại -> xung đột thật sự giữa 2 thiết bị -> bật Modal Đối soát kèm khuyến cáo
+  const cloudTs = cloudData?.timestamp || null;
+  const cloudUnchanged = Boolean(cloudTs && lastSyncedCloudTs && cloudTs === lastSyncedCloudTs);
+  const localCleanCloudNewer = Boolean(cloudTs && lastSyncedCloudTs && cloudTs !== lastSyncedCloudTs && !hasLocalUnsynced);
+
+  let contentConflicts = rawContentConflicts;
+  const autoContentDecisions = {};
+
+  if (cloudUnchanged) {
+    rawContentConflicts.forEach((c) => {
+      autoContentDecisions[c.conflictKey] = 'use_local';
+    });
+    contentConflicts = [];
+  } else if (localCleanCloudNewer) {
+    rawContentConflicts.forEach((c) => {
+      autoContentDecisions[c.conflictKey] = 'use_cloud';
+    });
+    contentConflicts = [];
+  }
 
   return {
     cloudData,
     localData,
     discrepancies,
-    contentConflicts
+    contentConflicts,
+    autoContentDecisions
   };
 };
 
@@ -1670,7 +1701,12 @@ googleDriveService.executeMergeWithDecisions = async function(cloudData, localDa
 
 googleDriveService.smartBackupAndMerge = async function() {
   const check = await this.inspectDiscrepancies();
-  return await this.executeMergeWithDecisions(check.cloudData, check.localData, []);
+  return await this.executeMergeWithDecisions(
+    check.cloudData,
+    check.localData,
+    [],
+    check.autoContentDecisions || {}
+  );
 };
 
 
