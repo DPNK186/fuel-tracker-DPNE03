@@ -13,6 +13,7 @@ Tất cả các thay đổi quan trọng của dự án sẽ được ghi nhận
 - **Phân tầng Model Gemini, Auto-Fallback & Backup Key (`cloudflare-worker/oauth-worker.js`):**
   - Dùng `gemini-4-hydrogen` cho các route tư vấn chuyên sâu (`/vehicle-advice`, `/maintenance-advice`) và `gemini-3.5-flash-lite` cho các route tốc độ cao (`/ocr-odo`, `/normalize-expense`, `/classify-expenses-batch`, `/scan-receipt`).
   - Tự động fallback sang `gemini-3.1-flash-lite` khi gặp `429` / `503` / `404`; bổ sung secret dự phòng tùy chọn `GEMINI_API_KEY_BACKUP` cho lỗi `401` / `403` / `503` và xoay vòng key không gián đoạn.
+  - Nâng `maxOutputTokens` cho `/maintenance-advice` (`1200`) và `/classify-expenses-batch` (`1500`) để tránh cắt cụt JSON khi trả về đủ 12+ hạng mục bảo dưỡng tiếng Việt.
 - **Quét Ảnh Hóa Đơn Sửa Xe / Bảo Dưỡng bằng Gemini Vision (`POST /scan-receipt`, `aiAssistant.js`, `ExpenseForm.jsx`):**
   - Thêm nút **Đọc hóa đơn AI** ngay dưới ảnh biên lai (dùng ảnh nén tạm `1200px` trong RAM để đọc rõ mã phụ tùng, giữ nguyên bản `600px` nhẹ khi lưu IndexedDB).
   - Bảo toàn tuyệt đối dữ liệu nhập tay (chỉ tự điền khi ô đang trống; nếu đã có ghi chú sẽ gợi ý **Nối vào cuối ghi chú** hoặc **Thay ghi chú** tùy chọn).

@@ -960,7 +960,7 @@ export default {
         ],
         generationConfig: {
           temperature: 0,
-          maxOutputTokens: 900,
+          maxOutputTokens: 1500,
           responseMimeType: 'application/json',
           responseSchema: {
             type: 'OBJECT',
@@ -1299,7 +1299,7 @@ export default {
           ],
           generationConfig: {
             temperature: 0,
-            maxOutputTokens: 550,
+            maxOutputTokens: 1200,
             responseMimeType: 'application/json',
             responseSchema: {
               type: 'OBJECT',
