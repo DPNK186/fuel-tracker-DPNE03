@@ -2,6 +2,17 @@
 
 Tất cả các thay đổi quan trọng của dự án sẽ được ghi nhận tại đây.
 
+## 🚀 [1.5.1] - 2026-12-11
+
+### Fixed & Improved (Đồng bộ Có Mốc Thời Gian & Đối soát Xung đột Chi phí / Tiện ích)
+
+- **Gắn mốc thời gian `updatedAt` đồng nhất (`ExpenseForm.jsx`, `UtilitiesView.jsx`, `googleDrive.js`):**
+  - Tự động ghi tem thời gian `updatedAt` cho mọi thao tác thêm/sửa chi phí, chạy phân loại Batch AI và mọi thay đổi ở Tiện ích (đời xe, loại nhớt, mốc bảo dưỡng tùy chỉnh/AI).
+  - Khắc phục triệt để lỗi thiết bị cũ âm thầm ghi đè mất thẻ phân loại và cài đặt mới từ thiết bị khác khi hợp nhất 2 chiều.
+- **Đối soát xung đột Chi phí & Tiện ích kèm khuyến cáo (`googleDrive.js`, `SyncBackup.jsx`):**
+  - Thêm `inspectContentConflicts()` phát hiện các bản ghi Chi phí hoặc Cài đặt Tiện ích bị vênh giữa Thiết bị và Đám mây; hiển thị rõ 2 phiên bản, mốc giờ, số thẻ phân loại và **Khuyến cáo** trong Modal Đối soát để người dùng tự chọn thay vì tự ý ghi đè.
+  - Auto-Sync nền tự dừng an toàn khi phát hiện xung đột nội dung.
+
 ## 🚀 [1.5.0] - 2026-12-11
 
 ### Added & Improved (Bảo toàn Ghi chú Tay, Mở rộng Danh mục & Sổ Tổng hợp Bảo dưỡng / Sửa chữa)

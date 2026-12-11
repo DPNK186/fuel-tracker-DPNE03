@@ -253,6 +253,7 @@ export default function UtilitiesView({ currentVehicleId, onLogMaintenance, init
       }
       try {
         localStorage.setItem('maintenance_custom_intervals_v1', JSON.stringify(next));
+        localStorage.setItem('utilities_last_updated_at', new Date().toISOString());
         localStorage.setItem('google_drive_unsynced_changes', 'true');
         window.dispatchEvent(new CustomEvent('unsynced-changes-updated'));
       } catch {
@@ -292,6 +293,7 @@ export default function UtilitiesView({ currentVehicleId, onLogMaintenance, init
       const next = { ...prev, [vKey]: specs };
       try {
         localStorage.setItem('vehicle_extra_specs_v1', JSON.stringify(next));
+        localStorage.setItem('utilities_last_updated_at', new Date().toISOString());
         localStorage.setItem('google_drive_unsynced_changes', 'true');
         window.dispatchEvent(new CustomEvent('unsynced-changes-updated'));
       } catch {
@@ -313,6 +315,7 @@ export default function UtilitiesView({ currentVehicleId, onLogMaintenance, init
       }
       try {
         localStorage.setItem('maintenance_custom_intervals_v1', JSON.stringify(next));
+        localStorage.setItem('utilities_last_updated_at', new Date().toISOString());
         localStorage.setItem('google_drive_unsynced_changes', 'true');
         window.dispatchEvent(new CustomEvent('unsynced-changes-updated'));
       } catch {
@@ -445,11 +448,12 @@ export default function UtilitiesView({ currentVehicleId, onLogMaintenance, init
           const mergedRepair = Array.from(new Set([...(orig.repairCategories || []), ...(item.repairCategories || [])]));
           const mergedCustom = Array.from(new Set([...(orig.customTags || []), ...(item.customTags || [])])).slice(0, 4);
 
-          // Chỉ cập nhật tags phân loại, TUYỆT ĐỐI KHÔNG động vào notes gốc của người dùng
+          // Chỉ cập nhật tags phân loại + mốc updatedAt mới, TUYỆT ĐỐI KHÔNG động vào notes gốc
           await db.expenses.update(orig.id, {
             maintenanceItems: mergedMaint,
             repairCategories: mergedRepair,
-            customTags: mergedCustom
+            customTags: mergedCustom,
+            updatedAt: new Date().toISOString()
           });
           updatedCount += 1;
         }

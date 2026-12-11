@@ -152,6 +152,7 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
       const vKey = selectedVehicle.id.toString();
       all[vKey] = { ...(all[vKey] || {}), [entry.id]: entry.intervalKm };
       localStorage.setItem('maintenance_custom_intervals_v1', JSON.stringify(all));
+      localStorage.setItem('utilities_last_updated_at', new Date().toISOString());
       localStorage.setItem('google_drive_unsynced_changes', 'true');
       window.dispatchEvent(new CustomEvent('utilities-data-updated'));
       window.dispatchEvent(new CustomEvent('unsynced-changes-updated'));
@@ -256,7 +257,8 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
       maintenanceItems: isServiceCat && maintenanceItems.length > 0 ? maintenanceItems : [],
       repairCategories: isServiceCat && repairCategories.length > 0 ? repairCategories : [],
       customTags: isServiceCat && customTags.length > 0 ? customTags : [],
-      image
+      image,
+      updatedAt: new Date().toISOString()
     };
 
     try {

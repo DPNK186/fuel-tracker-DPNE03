@@ -33,6 +33,7 @@ export default function SyncBackup() {
   const [showDiscrepancyModal, setShowDiscrepancyModal] = useState(false);
   const [pendingSyncData, setPendingSyncData] = useState(null); // { cloudData, localData, discrepancies }
   const [discrepancyDecisions, setDiscrepancyDecisions] = useState({}); // { [vehicleKey]: 'delete_cloud' | 'restore_local' | 'delete_local' | 'upload_cloud' }
+  const [contentDecisions, setContentDecisions] = useState({}); // { [conflictKey]: 'use_cloud' | 'use_local' }
 
   useEffect(() => {
     const syncAuthStatus = () => {
@@ -186,21 +187,29 @@ export default function SyncBackup() {
       showStatus('Đang kiểm tra dữ liệu trên Google Drive...', 'info');
       const checkResult = await googleDriveService.inspectDiscrepancies();
 
-      if (checkResult.discrepancies && checkResult.discrepancies.length > 0) {
+      const hasVehicleDiff = checkResult.discrepancies && checkResult.discrepancies.length > 0;
+      const hasContentDiff = checkResult.contentConflicts && checkResult.contentConflicts.length > 0;
+
+      if (hasVehicleDiff || hasContentDiff) {
         setPendingSyncData(checkResult);
         const initialDecisions = {};
-        checkResult.discrepancies.forEach(d => {
+        (checkResult.discrepancies || []).forEach(d => {
           const key = d.id?.toString() || normalizePlate(d.plateNumber) || d.name;
           initialDecisions[key] = d.suggestedAction;
         });
+        const initialContentDecisions = {};
+        (checkResult.contentConflicts || []).forEach(c => {
+          initialContentDecisions[c.conflictKey] = c.suggestedAction;
+        });
         setDiscrepancyDecisions(initialDecisions);
+        setContentDecisions(initialContentDecisions);
         setShowDiscrepancyModal(true);
         setStatusMessage('');
         return;
       }
 
       showStatus('Đang đồng bộ dữ liệu...', 'info');
-      const result = await googleDriveService.executeMergeWithDecisions(checkResult.cloudData, checkResult.localData, []);
+      const result = await googleDriveService.executeMergeWithDecisions(checkResult.cloudData, checkResult.localData, [], {});
       const syncTime = result.timestamp;
       setLastSynced(syncTime);
       showStatus(`Đã đồng bộ: ${result.vehiclesCount} xe · ${result.refuelingsCount} đổ xăng · ${result.expensesCount} chi phí.`, 'success');
@@ -217,21 +226,29 @@ export default function SyncBackup() {
       showStatus('Đang tải dữ liệu từ Google Drive...', 'info');
       const checkResult = await googleDriveService.inspectDiscrepancies();
 
-      if (checkResult.discrepancies && checkResult.discrepancies.length > 0) {
+      const hasVehicleDiff = checkResult.discrepancies && checkResult.discrepancies.length > 0;
+      const hasContentDiff = checkResult.contentConflicts && checkResult.contentConflicts.length > 0;
+
+      if (hasVehicleDiff || hasContentDiff) {
         setPendingSyncData(checkResult);
         const initialDecisions = {};
-        checkResult.discrepancies.forEach(d => {
+        (checkResult.discrepancies || []).forEach(d => {
           const key = d.id?.toString() || normalizePlate(d.plateNumber) || d.name;
           initialDecisions[key] = d.suggestedAction;
         });
+        const initialContentDecisions = {};
+        (checkResult.contentConflicts || []).forEach(c => {
+          initialContentDecisions[c.conflictKey] = c.suggestedAction;
+        });
         setDiscrepancyDecisions(initialDecisions);
+        setContentDecisions(initialContentDecisions);
         setShowDiscrepancyModal(true);
         setStatusMessage('');
         return;
       }
 
       showStatus('Đang gộp dữ liệu...', 'info');
-      const result = await googleDriveService.executeMergeWithDecisions(checkResult.cloudData, checkResult.localData, []);
+      const result = await googleDriveService.executeMergeWithDecisions(checkResult.cloudData, checkResult.localData, [], {});
       setLastSynced(result.timestamp);
       showStatus('Đã khôi phục và gộp dữ liệu từ Google Drive.', 'success');
     });
@@ -244,7 +261,7 @@ export default function SyncBackup() {
       setShowDiscrepancyModal(false);
       showStatus('Đang đồng bộ theo lựa chọn của bạn...', 'info');
 
-      const formattedDecisions = pendingSyncData.discrepancies.map(d => {
+      const formattedDecisions = (pendingSyncData.discrepancies || []).map(d => {
         const key = d.id?.toString() || normalizePlate(d.plateNumber) || d.name;
         return {
           id: d.id,
@@ -254,15 +271,22 @@ export default function SyncBackup() {
         };
       });
 
+      const resolvedContentDecisions = {};
+      (pendingSyncData.contentConflicts || []).forEach(c => {
+        resolvedContentDecisions[c.conflictKey] = contentDecisions[c.conflictKey] || c.suggestedAction;
+      });
+
       const result = await googleDriveService.executeMergeWithDecisions(
         pendingSyncData.cloudData,
         pendingSyncData.localData,
-        formattedDecisions
+        formattedDecisions,
+        resolvedContentDecisions
       );
 
       const syncTime = result.timestamp;
       setLastSynced(syncTime);
       setPendingSyncData(null);
+      setContentDecisions({});
       showStatus(`Đã đồng bộ: ${result.vehiclesCount} xe · ${result.refuelingsCount} đổ xăng · ${result.expensesCount} chi phí.`, 'success');
     });
   };
@@ -271,11 +295,16 @@ export default function SyncBackup() {
   const handleApplyAllSuggestions = () => {
     if (!pendingSyncData) return;
     const newDecisions = {};
-    pendingSyncData.discrepancies.forEach(d => {
+    (pendingSyncData.discrepancies || []).forEach(d => {
       const key = d.id?.toString() || normalizePlate(d.plateNumber) || d.name;
       newDecisions[key] = d.suggestedAction;
     });
+    const newContent = {};
+    (pendingSyncData.contentConflicts || []).forEach(c => {
+      newContent[c.conflictKey] = c.suggestedAction;
+    });
     setDiscrepancyDecisions(newDecisions);
+    setContentDecisions(newContent);
   };
 
   // Thao tác nhanh: Giữ lại tất cả xe (Khôi phục Cloud về Local & Tải Local lên Cloud)
@@ -548,12 +577,12 @@ export default function SyncBackup() {
         <div className="flex items-center gap-3 text-xs">
           <div>
             <span className="text-slate-500">Phiên bản: </span>
-            <span className="text-brand-400 font-semibold font-mono bg-brand-500/10 px-2 py-0.5 rounded border border-brand-500/10">v1.5.0</span>
+            <span className="text-brand-400 font-semibold font-mono bg-brand-500/10 px-2 py-0.5 rounded border border-brand-500/10">v1.5.1</span>
           </div>
           <div className="h-3 w-[1px] bg-slate-800"></div>
           <div>
             <span className="text-slate-500">Cập nhật: </span>
-            <span className="text-slate-300 font-medium">11/12/2026 11:45</span>
+            <span className="text-slate-300 font-medium">11/12/2026 12:17</span>
           </div>
         </div>
         <div className="text-[10px] text-slate-500 font-semibold pt-2 border-t border-slate-800/60 w-full mt-1">
@@ -569,7 +598,7 @@ export default function SyncBackup() {
             <div className="flex items-center justify-between pb-2 border-b border-slate-800">
               <div className="flex items-center gap-2.5 text-amber-400">
                 <AlertTriangle className="w-5 h-5 flex-shrink-0 animate-pulse" />
-                <h3 className="text-base font-bold text-slate-100">Đối chiếu chênh lệch phương tiện</h3>
+                <h3 className="text-base font-bold text-slate-100">Đối chiếu chênh lệch dữ liệu</h3>
               </div>
               <button 
                 type="button" 
@@ -585,7 +614,19 @@ export default function SyncBackup() {
 
             {/* Explanation */}
             <p className="text-xs text-slate-300 leading-relaxed">
-              Phát hiện <span className="font-bold text-amber-400">{pendingSyncData.discrepancies.length}</span> phương tiện có sự khác biệt giữa thiết bị này và bản sao lưu Google Drive. Hệ thống đã phân tích mốc thời gian cập nhật để đưa ra gợi ý xử lý tối ưu:
+              Phát hiện{' '}
+              {(pendingSyncData.discrepancies?.length || 0) > 0 && (
+                <>
+                  <span className="font-bold text-amber-400">{pendingSyncData.discrepancies.length}</span> phương tiện
+                  {(pendingSyncData.contentConflicts?.length || 0) > 0 ? ' và ' : ''}
+                </>
+              )}
+              {(pendingSyncData.contentConflicts?.length || 0) > 0 && (
+                <>
+                  <span className="font-bold text-amber-400">{pendingSyncData.contentConflicts.length}</span> mục chi phí / tiện ích
+                </>
+              )}{' '}
+              khác biệt giữa thiết bị này và Google Drive. Vui lòng xem khuyến cáo và chọn bản muốn giữ để tránh ghi đè nhầm:
             </p>
 
             {/* Bulk Action Buttons */}
@@ -596,23 +637,53 @@ export default function SyncBackup() {
                 className="text-[11px] font-semibold bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 px-2.5 py-1.5 rounded-xl transition active:scale-95 flex items-center gap-1"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                Áp dụng gợi ý
+                Áp dụng khuyến cáo
               </button>
-              <button
-                type="button"
-                onClick={handleKeepAllVehicles}
-                className="text-[11px] font-semibold bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 px-2.5 py-1.5 rounded-xl transition active:scale-95 flex items-center gap-1"
-              >
-                <CheckCircle className="w-3.5 h-3.5 text-emerald-400" />
-                Giữ lại tất cả xe
-              </button>
-              <button
-                type="button"
-                onClick={handleSyncToThisDevice}
-                className="text-[11px] font-semibold bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 px-2.5 py-1.5 rounded-xl transition active:scale-95 flex items-center gap-1"
-              >
-                Đồng bộ theo máy này
-              </button>
+              {(pendingSyncData.discrepancies?.length || 0) > 0 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={handleKeepAllVehicles}
+                    className="text-[11px] font-semibold bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 px-2.5 py-1.5 rounded-xl transition active:scale-95 flex items-center gap-1"
+                  >
+                    <CheckCircle className="w-3.5 h-3.5 text-emerald-400" />
+                    Giữ lại tất cả xe
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSyncToThisDevice}
+                    className="text-[11px] font-semibold bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 px-2.5 py-1.5 rounded-xl transition active:scale-95 flex items-center gap-1"
+                  >
+                    Đồng bộ theo máy này
+                  </button>
+                </>
+              )}
+              {(pendingSyncData.contentConflicts?.length || 0) > 0 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = {};
+                      pendingSyncData.contentConflicts.forEach((c) => { next[c.conflictKey] = 'use_cloud'; });
+                      setContentDecisions(next);
+                    }}
+                    className="text-[11px] font-semibold bg-slate-900 hover:bg-slate-800 text-sky-300 border border-slate-700 px-2.5 py-1.5 rounded-xl transition active:scale-95"
+                  >
+                    Ưu tiên Đám mây
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const next = {};
+                      pendingSyncData.contentConflicts.forEach((c) => { next[c.conflictKey] = 'use_local'; });
+                      setContentDecisions(next);
+                    }}
+                    className="text-[11px] font-semibold bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-700 px-2.5 py-1.5 rounded-xl transition active:scale-95"
+                  >
+                    Ưu tiên Thiết bị
+                  </button>
+                </>
+              )}
             </div>
 
             {/* Discrepant Vehicles List */}
@@ -732,6 +803,64 @@ export default function SyncBackup() {
                           </button>
                         </>
                       )}
+                    </div>
+                  </div>
+                );
+              })}
+
+              {/* Content Conflicts List (Chi phí & Cài đặt Tiện ích bị vênh) */}
+              {(pendingSyncData.contentConflicts || []).map((c) => {
+                const chosen = contentDecisions[c.conflictKey] || c.suggestedAction;
+                return (
+                  <div key={c.conflictKey} className="bg-slate-900/90 border border-slate-800 rounded-2xl p-3.5 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-xs font-bold text-slate-100">{c.title}</p>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-500/25 flex-shrink-0">
+                        {c.kind === 'utilities' ? 'Tiện ích' : 'Chi phí'}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                      <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-2 space-y-1">
+                        <p className="font-bold text-sky-300">Trên Đám mây</p>
+                        <p className="text-slate-300 leading-snug">{c.cloudSummary}</p>
+                      </div>
+                      <div className="bg-slate-950/90 border border-slate-800 rounded-xl p-2 space-y-1">
+                        <p className="font-bold text-brand-300">Trên thiết bị này</p>
+                        <p className="text-slate-300 leading-snug">{c.localSummary}</p>
+                      </div>
+                    </div>
+
+                    <div className="bg-amber-500/10 border border-amber-500/20 rounded-xl p-2 text-[11px] flex items-start gap-2 text-amber-200">
+                      <Sparkles className="w-3.5 h-3.5 text-amber-400 flex-shrink-0 mt-0.5" />
+                      <span>{c.suggestedReason}</span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setContentDecisions((prev) => ({ ...prev, [c.conflictKey]: 'use_cloud' }))}
+                        className={`p-2 rounded-xl border text-xs transition active:scale-95 flex items-center justify-center gap-1.5 ${
+                          chosen === 'use_cloud'
+                            ? 'bg-sky-500/20 border-sky-400/60 text-sky-200 font-bold'
+                            : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Dùng Đám mây</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setContentDecisions((prev) => ({ ...prev, [c.conflictKey]: 'use_local' }))}
+                        className={`p-2 rounded-xl border text-xs transition active:scale-95 flex items-center justify-center gap-1.5 ${
+                          chosen === 'use_local'
+                            ? 'bg-brand-500/20 border-brand-400/60 text-brand-200 font-bold'
+                            : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Dùng Thiết bị</span>
+                      </button>
                     </div>
                   </div>
                 );

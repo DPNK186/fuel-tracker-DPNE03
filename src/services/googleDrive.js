@@ -11,6 +11,7 @@ const EXTRA_SPECS_KEY = 'vehicle_extra_specs_v1';
 const CUSTOM_INTERVALS_KEY = 'maintenance_custom_intervals_v1';
 const TIRE_CACHE_KEY = 'ai_tire_advice_cache_v2';
 const MAINTENANCE_CACHE_KEY = 'ai_maintenance_advice_cache_v1';
+const UTILITIES_UPDATED_AT_KEY = 'utilities_last_updated_at';
 
 function readStorageJson(key) {
   try {
@@ -28,7 +29,8 @@ export function exportUtilitiesData() {
     extraSpecsByVehicle: readStorageJson(EXTRA_SPECS_KEY),
     customIntervalsByVehicle: readStorageJson(CUSTOM_INTERVALS_KEY),
     tireAdviceCache: readStorageJson(TIRE_CACHE_KEY),
-    maintenanceAdviceCache: readStorageJson(MAINTENANCE_CACHE_KEY)
+    maintenanceAdviceCache: readStorageJson(MAINTENANCE_CACHE_KEY),
+    updatedAt: localStorage.getItem(UTILITIES_UPDATED_AT_KEY) || null
   };
 }
 
@@ -47,26 +49,48 @@ function applyUtilitiesData(utilitiesData) {
     if (utilitiesData.maintenanceAdviceCache && typeof utilitiesData.maintenanceAdviceCache === 'object') {
       localStorage.setItem(MAINTENANCE_CACHE_KEY, JSON.stringify(utilitiesData.maintenanceAdviceCache));
     }
+    if (utilitiesData.updatedAt) {
+      localStorage.setItem(UTILITIES_UPDATED_AT_KEY, utilitiesData.updatedAt);
+    }
     window.dispatchEvent(new CustomEvent('utilities-data-updated'));
   } catch (err) {
     console.warn('Không thể ghi dữ liệu Tiện ích vào localStorage:', err);
   }
 }
 
-function mergeUtilitiesData(localUtils = {}, cloudUtils = {}, vehicleIdRemap = new Map()) {
+function parseTimestampMs(iso) {
+  if (!iso) return 0;
+  const ms = new Date(iso).getTime();
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+function mergeUtilitiesData(localUtils = {}, cloudUtils = {}, vehicleIdRemap = new Map(), contentDecisions = {}) {
   const remapVehicleKey = (vKey) => {
     const mapped = vehicleIdRemap.get(vKey) ?? vehicleIdRemap.get(Number(vKey)) ?? vKey;
     return mapped !== undefined && mapped !== null ? mapped.toString() : vKey;
   };
 
+  const localTs = parseTimestampMs(localUtils?.updatedAt);
+  const cloudTs = parseTimestampMs(cloudUtils?.updatedAt);
+  const explicitChoice = contentDecisions?.utilities_config;
+  const preferCloud =
+    explicitChoice === 'use_cloud'
+      ? true
+      : explicitChoice === 'use_local'
+      ? false
+      : cloudTs > localTs;
+
   const mergeByVehicleId = (localMap = {}, cloudMap = {}) => {
     const out = {};
-    Object.entries(cloudMap || {}).forEach(([vKey, val]) => {
+    const first = preferCloud ? localMap : cloudMap;
+    const second = preferCloud ? cloudMap : localMap;
+
+    Object.entries(first || {}).forEach(([vKey, val]) => {
       if (!val || typeof val !== 'object') return;
       const targetKey = remapVehicleKey(vKey);
       out[targetKey] = { ...(out[targetKey] || {}), ...val };
     });
-    Object.entries(localMap || {}).forEach(([vKey, val]) => {
+    Object.entries(second || {}).forEach(([vKey, val]) => {
       if (!val || typeof val !== 'object') return;
       const targetKey = remapVehicleKey(vKey);
       out[targetKey] = { ...(out[targetKey] || {}), ...val };
@@ -89,11 +113,21 @@ function mergeUtilitiesData(localUtils = {}, cloudUtils = {}, vehicleIdRemap = n
     return Object.fromEntries(entries);
   };
 
+  const bestUpdatedAt =
+    explicitChoice === 'use_cloud'
+      ? cloudUtils?.updatedAt || new Date().toISOString()
+      : explicitChoice === 'use_local'
+      ? localUtils?.updatedAt || new Date().toISOString()
+      : [localUtils?.updatedAt, cloudUtils?.updatedAt]
+          .filter(Boolean)
+          .sort((a, b) => parseTimestampMs(b) - parseTimestampMs(a))[0] || new Date().toISOString();
+
   return {
     extraSpecsByVehicle: mergeByVehicleId(localUtils?.extraSpecsByVehicle, cloudUtils?.extraSpecsByVehicle),
     customIntervalsByVehicle: mergeByVehicleId(localUtils?.customIntervalsByVehicle, cloudUtils?.customIntervalsByVehicle),
     tireAdviceCache: mergeCacheMaps(localUtils?.tireAdviceCache, cloudUtils?.tireAdviceCache),
-    maintenanceAdviceCache: mergeCacheMaps(localUtils?.maintenanceAdviceCache, cloudUtils?.maintenanceAdviceCache)
+    maintenanceAdviceCache: mergeCacheMaps(localUtils?.maintenanceAdviceCache, cloudUtils?.maintenanceAdviceCache),
+    updatedAt: bestUpdatedAt
   };
 }
 
@@ -349,8 +383,65 @@ function mergeRefuelings(localList = [], cloudList = [], vehicleIdRemap = new Ma
   return merged;
 }
 
-// Hợp nhất các khoản chi phí từ Local và Cloud
-function mergeExpenses(localList = [], cloudList = [], vehicleIdRemap = new Map()) {
+function countExpenseTags(exp) {
+  const m = Array.isArray(exp?.maintenanceItems) ? exp.maintenanceItems.length : 0;
+  const r = Array.isArray(exp?.repairCategories) ? exp.repairCategories.length : 0;
+  const c = Array.isArray(exp?.customTags) ? exp.customTags.length : 0;
+  return m + r + c;
+}
+
+function normalizeTagList(list) {
+  return Array.isArray(list) ? [...new Set(list)].sort() : [];
+}
+
+function areExpensesDifferent(a, b) {
+  if (!a || !b) return false;
+  if ((a.notes || '').trim() !== (b.notes || '').trim()) return true;
+  if (a.category !== b.category) return true;
+  if (Math.abs(Number(a.amount || 0) - Number(b.amount || 0)) >= 1) return true;
+  if ((Number(a.odometer) || 0) !== (Number(b.odometer) || 0)) return true;
+  if (JSON.stringify(normalizeTagList(a.maintenanceItems)) !== JSON.stringify(normalizeTagList(b.maintenanceItems))) return true;
+  if (JSON.stringify(normalizeTagList(a.repairCategories)) !== JSON.stringify(normalizeTagList(b.repairCategories))) return true;
+  if (JSON.stringify(normalizeTagList(a.customTags)) !== JSON.stringify(normalizeTagList(b.customTags))) return true;
+  return false;
+}
+
+function resolveExpensePair(cloudItem, localItem, explicitChoice) {
+  if (explicitChoice === 'use_cloud') {
+    return { ...localItem, ...cloudItem, id: cloudItem.id ?? localItem.id };
+  }
+  if (explicitChoice === 'use_local') {
+    return { ...cloudItem, ...localItem, id: cloudItem.id ?? localItem.id };
+  }
+
+  const cloudTs = parseTimestampMs(cloudItem.updatedAt);
+  const localTs = parseTimestampMs(localItem.updatedAt);
+
+  // Nếu có mốc thời gian updatedAt -> bản mới hơn thắng
+  if (cloudTs > 0 || localTs > 0) {
+    if (cloudTs > localTs) {
+      return { ...localItem, ...cloudItem, id: cloudItem.id ?? localItem.id };
+    }
+    if (localTs > cloudTs) {
+      return { ...cloudItem, ...localItem, id: cloudItem.id ?? localItem.id };
+    }
+  }
+
+  // Không có updatedAt rõ ràng -> bảo toàn thẻ phân loại đầy đủ hơn (không để mảng rỗng đè mảng có thẻ)
+  const cloudTags = countExpenseTags(cloudItem);
+  const localTags = countExpenseTags(localItem);
+  const base = cloudTags >= localTags ? { ...localItem, ...cloudItem } : { ...cloudItem, ...localItem };
+  return {
+    ...base,
+    id: cloudItem.id ?? localItem.id,
+    maintenanceItems: Array.from(new Set([...(cloudItem.maintenanceItems || []), ...(localItem.maintenanceItems || [])])),
+    repairCategories: Array.from(new Set([...(cloudItem.repairCategories || []), ...(localItem.repairCategories || [])])),
+    customTags: Array.from(new Set([...(cloudItem.customTags || []), ...(localItem.customTags || [])])).slice(0, 4)
+  };
+}
+
+// Hợp nhất các khoản chi phí từ Local và Cloud (tôn trọng updatedAt và quyết định đối soát)
+function mergeExpenses(localList = [], cloudList = [], vehicleIdRemap = new Map(), contentDecisions = {}) {
   const map = new Map();
 
   const getCanonicalVehicleId = (vId) => {
@@ -383,9 +474,10 @@ function mergeExpenses(localList = [], cloudList = [], vehicleIdRemap = new Map(
     const key = getExpenseSignature(item);
     const existing = map.get(key);
     if (existing) {
-      map.set(key, { ...existing, ...item });
+      const conflictKey = `expense_${key}`;
+      map.set(key, resolveExpensePair(existing, item, contentDecisions[conflictKey]));
     } else {
-      const foundMatching = Array.from(map.values()).find(c => 
+      const foundMatching = Array.from(map.values()).find(c =>
         c.vehicleId?.toString() === item.vehicleId?.toString() &&
         c.date === item.date &&
         c.category === item.category &&
@@ -393,7 +485,8 @@ function mergeExpenses(localList = [], cloudList = [], vehicleIdRemap = new Map(
       );
       if (foundMatching) {
         const foundKey = getExpenseSignature(foundMatching);
-        map.set(foundKey, { ...foundMatching, ...item, id: foundMatching.id });
+        const conflictKey = `expense_${foundKey}`;
+        map.set(foundKey, resolveExpensePair(foundMatching, item, contentDecisions[conflictKey]));
       } else {
         map.set(key, { ...item });
       }
@@ -554,8 +647,11 @@ export const googleDriveService = {
           return { skipped: true, reason: 'preempted_before_write' };
         }
 
-        // 3. Nếu phát hiện chênh lệch xe (có xe xóa/thêm ở máy khác) -> dừng an toàn, không tự ý xóa/ghi đè ngầm
-        if (checkResult.discrepancies && checkResult.discrepancies.length > 0) {
+        // 3. Nếu phát hiện chênh lệch xe HOẶC vênh nội dung chi phí/tiện ích -> dừng an toàn, không tự ý ghi đè ngầm
+        if (
+          (checkResult.discrepancies && checkResult.discrepancies.length > 0) ||
+          (checkResult.contentConflicts && checkResult.contentConflicts.length > 0)
+        ) {
           localStorage.setItem(LAST_AUTO_SYNC_KEY, Date.now().toString());
           localStorage.setItem('google_drive_unsynced_changes', 'true');
           window.dispatchEvent(new CustomEvent('unsynced-changes-updated'));
@@ -1240,8 +1336,158 @@ export function inspectSyncDiscrepancies(cloudData, localVehicles = [], localRef
   return discrepancies;
 }
 
+// Khảo sát các mục vênh nội dung Chi phí & Cấu hình Tiện ích giữa Local và Cloud (tránh âm thầm ghi đè)
+export function inspectContentConflicts(cloudData, localData) {
+  if (!cloudData || !localData) return [];
+
+  const conflicts = [];
+  const { vehicles: mergedVehicles, vehicleIdRemap } = mergeVehicles(localData.vehicles || [], cloudData.vehicles || []);
+  const vehicleNameById = new Map(mergedVehicles.map((v) => [v.id?.toString(), v.name]));
+
+  const getCanonicalVehicleId = (vId) => {
+    if (!vId) return vId;
+    return vehicleIdRemap.get(vId) ?? vehicleIdRemap.get(Number(vId)) ?? vehicleIdRemap.get(vId.toString()) ?? vId;
+  };
+
+  const getExpenseSig = (item) => {
+    if (!item) return '';
+    if (item.id) return `id_${item.id}`;
+    return `sig_${getCanonicalVehicleId(item.vehicleId)}_${item.date}_${item.amount}_${item.category}`;
+  };
+
+  const cloudMap = new Map();
+  (cloudData.expenses || []).forEach((e) => {
+    const canonical = { ...e, vehicleId: getCanonicalVehicleId(e.vehicleId) };
+    const sig = getExpenseSig(canonical);
+    if (sig) cloudMap.set(sig, canonical);
+  });
+
+  const formatTimeShort = (iso) => {
+    if (!iso) return 'Chưa có mốc giờ';
+    try {
+      return new Date(iso).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' });
+    } catch {
+      return 'Chưa có mốc giờ';
+    }
+  };
+
+  (localData.expenses || []).forEach((rawLocal) => {
+    const localExp = { ...rawLocal, vehicleId: getCanonicalVehicleId(rawLocal.vehicleId) };
+    const sig = getExpenseSig(localExp);
+    let cloudExp = cloudMap.get(sig);
+    let matchedKey = sig;
+
+    if (!cloudExp) {
+      for (const [cKey, cVal] of cloudMap.entries()) {
+        if (
+          cVal.vehicleId?.toString() === localExp.vehicleId?.toString() &&
+          cVal.date === localExp.date &&
+          cVal.category === localExp.category &&
+          Math.abs(Number(cVal.amount || 0) - Number(localExp.amount || 0)) < 1
+        ) {
+          cloudExp = cVal;
+          matchedKey = cKey;
+          break;
+        }
+      }
+    }
+
+    if (!cloudExp || !areExpensesDifferent(cloudExp, localExp)) return;
+
+    const cloudTs = parseTimestampMs(cloudExp.updatedAt);
+    const localTs = parseTimestampMs(localExp.updatedAt);
+    const cloudTags = countExpenseTags(cloudExp);
+    const localTags = countExpenseTags(localExp);
+
+    let suggestedAction = 'use_cloud';
+    let suggestedReason = '';
+
+    if (cloudTs > localTs) {
+      suggestedAction = 'use_cloud';
+      suggestedReason = `Khuyến cáo dùng Đám mây (cập nhật mới hơn lúc ${formatTimeShort(cloudExp.updatedAt)}, ${cloudTags} thẻ phân loại).`;
+    } else if (localTs > cloudTs) {
+      suggestedAction = 'use_local';
+      suggestedReason = `Khuyến cáo dùng Thiết bị (cập nhật mới hơn lúc ${formatTimeShort(localExp.updatedAt)}, ${localTags} thẻ phân loại).`;
+    } else if (cloudTags > localTags) {
+      suggestedAction = 'use_cloud';
+      suggestedReason = `Khuyến cáo dùng Đám mây (có nhiều thẻ phân loại hơn: ${cloudTags} vs ${localTags} thẻ).`;
+    } else if (localTags > cloudTags) {
+      suggestedAction = 'use_local';
+      suggestedReason = `Khuyến cáo dùng Thiết bị (có nhiều thẻ phân loại hơn: ${localTags} vs ${cloudTags} thẻ).`;
+    } else {
+      suggestedAction = 'use_cloud';
+      suggestedReason = 'Cả 2 thiết bị đều có nội dung khác nhau và chưa có mốc giờ rõ. Vui lòng kiểm tra kỹ trước khi chọn.';
+    }
+
+    const vName = vehicleNameById.get(localExp.vehicleId?.toString()) || 'Xe';
+    conflicts.push({
+      conflictKey: `expense_${matchedKey}`,
+      kind: 'expense',
+      title: `${vName} • ${localExp.category} (${localExp.date || ''})`,
+      localUpdatedAt: localExp.updatedAt || null,
+      cloudUpdatedAt: cloudExp.updatedAt || cloudData.timestamp || null,
+      localSummary: `${Number(localExp.amount || 0).toLocaleString('vi-VN')} đ • ${localTags} thẻ • ${(localExp.notes || 'Không ghi chú').slice(0, 80)}`,
+      cloudSummary: `${Number(cloudExp.amount || 0).toLocaleString('vi-VN')} đ • ${cloudTags} thẻ • ${(cloudExp.notes || 'Không ghi chú').slice(0, 80)}`,
+      suggestedAction,
+      suggestedReason
+    });
+  });
+
+  // Kiểm tra vênh cấu hình Tiện ích (đời xe, loại nhớt, mốc bảo dưỡng tùy chỉnh)
+  const localUtils = localData.utilitiesData || {};
+  const cloudUtils = cloudData.utilitiesData || {};
+  const localConfigJson = JSON.stringify({
+    specs: localUtils.extraSpecsByVehicle || {},
+    intervals: localUtils.customIntervalsByVehicle || {}
+  });
+  const cloudConfigJson = JSON.stringify({
+    specs: cloudUtils.extraSpecsByVehicle || {},
+    intervals: cloudUtils.customIntervalsByVehicle || {}
+  });
+
+  const hasLocalConfig =
+    Object.keys(localUtils.extraSpecsByVehicle || {}).length > 0 ||
+    Object.keys(localUtils.customIntervalsByVehicle || {}).length > 0;
+  const hasCloudConfig =
+    Object.keys(cloudUtils.extraSpecsByVehicle || {}).length > 0 ||
+    Object.keys(cloudUtils.customIntervalsByVehicle || {}).length > 0;
+
+  if (hasLocalConfig && hasCloudConfig && localConfigJson !== cloudConfigJson) {
+    const localTs = parseTimestampMs(localUtils.updatedAt);
+    const cloudTs = parseTimestampMs(cloudUtils.updatedAt || cloudData.timestamp);
+    const suggestedAction = cloudTs >= localTs ? 'use_cloud' : 'use_local';
+    const suggestedReason =
+      suggestedAction === 'use_cloud'
+        ? `Khuyến cáo dùng Đám mây (cập nhật Tiện ích mới hơn lúc ${formatTimeShort(cloudUtils.updatedAt || cloudData.timestamp)}).`
+        : `Khuyến cáo dùng Thiết bị (cập nhật Tiện ích mới hơn lúc ${formatTimeShort(localUtils.updatedAt)}).`;
+
+    const localIntervalCount = Object.values(localUtils.customIntervalsByVehicle || {}).reduce(
+      (sum, m) => sum + Object.keys(m || {}).length,
+      0
+    );
+    const cloudIntervalCount = Object.values(cloudUtils.customIntervalsByVehicle || {}).reduce(
+      (sum, m) => sum + Object.keys(m || {}).length,
+      0
+    );
+
+    conflicts.push({
+      conflictKey: 'utilities_config',
+      kind: 'utilities',
+      title: 'Cài đặt Tiện ích (Đời xe & Mốc bảo dưỡng tùy chỉnh)',
+      localUpdatedAt: localUtils.updatedAt || null,
+      cloudUpdatedAt: cloudUtils.updatedAt || cloudData.timestamp || null,
+      localSummary: `${Object.keys(localUtils.extraSpecsByVehicle || {}).length} thông tin xe • ${localIntervalCount} mốc bảo dưỡng tùy chỉnh`,
+      cloudSummary: `${Object.keys(cloudUtils.extraSpecsByVehicle || {}).length} thông tin xe • ${cloudIntervalCount} mốc bảo dưỡng tùy chỉnh`,
+      suggestedAction,
+      suggestedReason
+    });
+  }
+
+  return conflicts;
+}
+
 // Thực thi hợp nhất dữ liệu thông minh theo các quyết định đối soát của người dùng
-export async function executeSmartMergeWithDecisions(cloudData, localData, decisions = []) {
+export async function executeSmartMergeWithDecisions(cloudData, localData, decisions = [], contentDecisions = {}) {
   let workingCloudData = cloudData ? JSON.parse(JSON.stringify(cloudData)) : { version: 1, timestamp: new Date().toISOString(), vehicles: [], refuelings: [], expenses: [] };
   let workingLocalVehicles = [...localData.vehicles];
   let workingLocalRefuelings = [...localData.refuelings];
@@ -1294,11 +1540,12 @@ export async function executeSmartMergeWithDecisions(cloudData, localData, decis
   // Hợp nhất dữ liệu sau khi đã xử lý các quyết định
   const { vehicles: mergedVehicles, vehicleIdRemap } = mergeVehicles(workingLocalVehicles, workingCloudData.vehicles || []);
   const mergedRefuelings = mergeRefuelings(workingLocalRefuelings, workingCloudData.refuelings || [], vehicleIdRemap);
-  const mergedExpenses = mergeExpenses(workingLocalExpenses, workingCloudData.expenses || [], vehicleIdRemap);
+  const mergedExpenses = mergeExpenses(workingLocalExpenses, workingCloudData.expenses || [], vehicleIdRemap, contentDecisions);
   const mergedUtilitiesData = mergeUtilitiesData(
     exportUtilitiesData(),
     workingCloudData.utilitiesData || {},
-    vehicleIdRemap
+    vehicleIdRemap,
+    contentDecisions
   );
 
   const nowIso = new Date().toISOString();
@@ -1354,27 +1601,30 @@ googleDriveService.inspectDiscrepancies = async function() {
   const localExpenses = await db.expenses.toArray();
 
   const discrepancies = inspectSyncDiscrepancies(cloudData, localVehicles, localRefuelings, localExpenses);
+  const localData = {
+    vehicles: localVehicles,
+    refuelings: localRefuelings,
+    expenses: localExpenses,
+    utilitiesData: exportUtilitiesData()
+  };
+  const contentConflicts = inspectContentConflicts(cloudData, localData);
 
   return {
     cloudData,
-    localData: {
-      vehicles: localVehicles,
-      refuelings: localRefuelings,
-      expenses: localExpenses,
-      utilitiesData: exportUtilitiesData()
-    },
-    discrepancies
+    localData,
+    discrepancies,
+    contentConflicts
   };
 };
 
-googleDriveService.executeMergeWithDecisions = async function(cloudData, localData, decisions = []) {
+googleDriveService.executeMergeWithDecisions = async function(cloudData, localData, decisions = [], contentDecisions = {}) {
   const token = await this.ensureValidToken();
   if (!token) throw new Error('Chưa đăng nhập Google');
 
   window.dispatchEvent(new CustomEvent('google-drive-sync-start'));
 
   try {
-    return await executeSmartMergeWithDecisions(cloudData, localData, decisions);
+    return await executeSmartMergeWithDecisions(cloudData, localData, decisions, contentDecisions);
   } catch (err) {
     console.error('Smart backup error:', err);
     window.dispatchEvent(new CustomEvent('google-drive-sync-error', { detail: err.message }));
