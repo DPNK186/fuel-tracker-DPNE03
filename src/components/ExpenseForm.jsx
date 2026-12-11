@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import { Wrench, Calendar, Compass, Coins, PlusCircle, Trash2, Edit2, Camera, Image as ImageIcon, ScanLine, X, Sparkles, Loader2, Check } from 'lucide-react';
 import OdoScannerModal from './OdoScannerModal';
-import { getMaintenanceCatalogForVehicle, MAINTENANCE_CATALOG } from '../data/vehicleUtilities';
+import { getMaintenanceCatalogForVehicle, MAINTENANCE_CATALOG, REPAIR_CATALOG } from '../data/vehicleUtilities';
 import { normalizeExpenseWithAI, isAiAssistantAvailable } from '../services/aiAssistant';
 
 const CATEGORIES = [
@@ -27,14 +27,18 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
   const [odometer, setOdometer] = useState('');
   const [notes, setNotes] = useState('');
   const [maintenanceItems, setMaintenanceItems] = useState([]);
+  const [repairCategories, setRepairCategories] = useState([]);
+  const [customTags, setCustomTags] = useState([]);
   const [image, setImage] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [zoomedImage, setZoomedImage] = useState(null);
   const [showOdoScanner, setShowOdoScanner] = useState(false);
 
-  // State chuẩn hóa dữ liệu bằng Gemini AI
+  // State chuẩn hóa dữ liệu bằng Gemini AI (KHÔNG tự ghi đè notes gốc của người dùng)
   const [aiNormalizing, setAiNormalizing] = useState(false);
   const [aiStatus, setAiStatus] = useState(null); // { type: 'success' | 'error', text: string }
+  const [aiSuggestedNotes, setAiSuggestedNotes] = useState('');
+  const [aiSuggestedIntervals, setAiSuggestedIntervals] = useState([]);
   const lastNormalizedNotesRef = useRef('');
 
   const dateInputRef = useRef(null);
@@ -66,7 +70,11 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
     if (Array.isArray(prefillData.maintenanceItems)) {
       setMaintenanceItems(prefillData.maintenanceItems);
     }
+    setRepairCategories(Array.isArray(prefillData.repairCategories) ? prefillData.repairCategories : []);
+    setCustomTags([]);
     setAiStatus(null);
+    setAiSuggestedNotes('');
+    setAiSuggestedIntervals([]);
     setExpandForm(true);
     if (onClearPrefill) onClearPrefill();
   }, [prefillData, setExpandForm, onClearPrefill]);
@@ -130,20 +138,51 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
     );
   };
 
+  const toggleRepairCategory = (id) => {
+    setRepairCategories((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleApplySuggestedInterval = (entry) => {
+    if (!selectedVehicle || !entry?.id || !entry?.intervalKm) return;
+    try {
+      const raw = localStorage.getItem('maintenance_custom_intervals_v1');
+      const all = raw ? JSON.parse(raw) : {};
+      const vKey = selectedVehicle.id.toString();
+      all[vKey] = { ...(all[vKey] || {}), [entry.id]: entry.intervalKm };
+      localStorage.setItem('maintenance_custom_intervals_v1', JSON.stringify(all));
+      localStorage.setItem('google_drive_unsynced_changes', 'true');
+      window.dispatchEvent(new CustomEvent('utilities-data-updated'));
+      window.dispatchEvent(new CustomEvent('unsynced-changes-updated'));
+
+      setAiSuggestedIntervals((prev) => prev.filter((item) => item.id !== entry.id));
+      const found = MAINTENANCE_CATALOG.find((c) => c.id === entry.id);
+      setAiStatus({
+        type: 'success',
+        text: `Đã cập nhật chu kỳ ${found?.shortLabel || entry.id} thành ${entry.intervalKm.toLocaleString('vi-VN')} km.`
+      });
+    } catch {
+      setAiStatus({ type: 'error', text: 'Không thể lưu chu kỳ tùy chỉnh lúc này.' });
+    }
+  };
+
   const handleNormalizeWithAI = async () => {
     const trimmed = notes.trim();
     if (trimmed.length < 3) {
-      setAiStatus({ type: 'error', text: 'Hãy nhập mô tả chi phí (VD: thay nhot 150k + loc gio 80k) rồi bấm Chuẩn hóa.' });
+      setAiStatus({ type: 'error', text: 'Hãy nhập mô tả chi phí trước khi phân loại bằng AI.' });
       return;
     }
 
     if (lastNormalizedNotesRef.current === trimmed) {
-      setAiStatus({ type: 'success', text: 'Nội dung này vừa được chuẩn hóa rồi.' });
+      setAiStatus({ type: 'success', text: 'Nội dung này vừa được phân loại rồi (ghi chú gốc vẫn được giữ nguyên).' });
       return;
     }
 
     setAiNormalizing(true);
     setAiStatus(null);
+    setAiSuggestedNotes('');
+    setAiSuggestedIntervals([]);
     try {
       const res = await normalizeExpenseWithAI({
         notes: trimmed,
@@ -154,12 +193,14 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
         vehicleType: selectedVehicle?.type || 'Motorcycle'
       });
 
+      lastNormalizedNotesRef.current = trimmed;
+
       if (res.category && CATEGORIES.includes(res.category)) {
         setCategory(res.category);
       }
-      if (res.normalizedNotes) {
-        setNotes(res.normalizedNotes);
-        lastNormalizedNotesRef.current = res.normalizedNotes.trim();
+      // TUYỆT ĐỐI KHÔNG tự động ghi đè ghi chú nhập tay của người dùng; chỉ đưa ra gợi ý tùy chọn
+      if (res.normalizedNotes && res.normalizedNotes.trim() !== trimmed) {
+        setAiSuggestedNotes(res.normalizedNotes.trim());
       }
       if (!amount && res.amount) {
         setAmount(res.amount.toString());
@@ -170,16 +211,28 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
       if (Array.isArray(res.maintenanceItems) && res.maintenanceItems.length > 0) {
         setMaintenanceItems((prev) => Array.from(new Set([...prev, ...res.maintenanceItems])));
       }
+      if (Array.isArray(res.repairCategories) && res.repairCategories.length > 0) {
+        setRepairCategories((prev) => Array.from(new Set([...prev, ...res.repairCategories])));
+      }
+      if (Array.isArray(res.customTags) && res.customTags.length > 0) {
+        setCustomTags((prev) => Array.from(new Set([...prev, ...res.customTags])).slice(0, 4));
+      }
+      if (Array.isArray(res.suggestedIntervals) && res.suggestedIntervals.length > 0) {
+        setAiSuggestedIntervals(res.suggestedIntervals);
+      }
 
-      const tagCount = Array.isArray(res.maintenanceItems) ? res.maintenanceItems.length : 0;
+      const maintCount = Array.isArray(res.maintenanceItems) ? res.maintenanceItems.length : 0;
+      const repairCount = Array.isArray(res.repairCategories) ? res.repairCategories.length : 0;
+      const customCount = Array.isArray(res.customTags) ? res.customTags.length : 0;
+      const totalTags = maintCount + repairCount + customCount;
       setAiStatus({
         type: 'success',
-        text: tagCount > 0
-          ? `Đã chuẩn hóa dữ liệu & gắn ${tagCount} hạng mục bảo dưỡng.`
-          : 'Đã chuẩn hóa danh mục và ghi chú bằng Gemini AI.'
+        text: totalTags > 0
+          ? `Đã phân loại & gắn ${totalTags} thẻ (giữ nguyên ghi chú gốc của bạn).`
+          : 'Đã phân tích danh mục (giữ nguyên ghi chú gốc của bạn).'
       });
     } catch (err) {
-      setAiStatus({ type: 'error', text: err.message || 'Không thể chuẩn hóa bằng AI lúc này.' });
+      setAiStatus({ type: 'error', text: err.message || 'Không thể phân loại bằng AI lúc này.' });
     } finally {
       setAiNormalizing(false);
     }
@@ -192,6 +245,7 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
       return;
     }
 
+    const isServiceCat = category === 'Bảo dưỡng' || category === 'Sửa chữa';
     const data = {
       vehicleId: parseInt(vehicleId),
       date,
@@ -199,10 +253,9 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
       amount: parseFloat(amount),
       odometer: odometer ? parseInt(odometer) : null,
       notes,
-      maintenanceItems:
-        (category === 'Bảo dưỡng' || category === 'Sửa chữa') && maintenanceItems.length > 0
-          ? maintenanceItems
-          : [],
+      maintenanceItems: isServiceCat && maintenanceItems.length > 0 ? maintenanceItems : [],
+      repairCategories: isServiceCat && repairCategories.length > 0 ? repairCategories : [],
+      customTags: isServiceCat && customTags.length > 0 ? customTags : [],
       image
     };
 
@@ -219,7 +272,11 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
       setOdometer('');
       setNotes('');
       setMaintenanceItems([]);
+      setRepairCategories([]);
+      setCustomTags([]);
       setAiStatus(null);
+      setAiSuggestedNotes('');
+      setAiSuggestedIntervals([]);
       lastNormalizedNotesRef.current = '';
       setImage(null);
       setCategory(CATEGORIES[0]);
@@ -243,7 +300,11 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
     setOdometer(log.odometer ? log.odometer.toString() : '');
     setNotes(log.notes || '');
     setMaintenanceItems(Array.isArray(log.maintenanceItems) ? log.maintenanceItems : []);
+    setRepairCategories(Array.isArray(log.repairCategories) ? log.repairCategories : []);
+    setCustomTags(Array.isArray(log.customTags) ? log.customTags : []);
     setAiStatus(null);
+    setAiSuggestedNotes('');
+    setAiSuggestedIntervals([]);
     lastNormalizedNotesRef.current = '';
     setImage(log.image || null);
     setExpandForm(true);
@@ -455,14 +516,14 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
                 )}
               </div>
               <textarea
-                placeholder="Nhập tự do (VD: thay nhot motul 150k + loc gio 80k) rồi bấm Chuẩn hóa AI..."
+                placeholder="Ghi rõ mã phụ tùng, khuyến cáo hãng, chu kỳ... (AI sẽ giữ nguyên ghi chú này của bạn)"
                 value={notes}
                 onChange={(e) => {
                   setNotes(e.target.value);
                   if (aiStatus) setAiStatus(null);
                 }}
-                maxLength={250}
-                className="glass-input h-20 resize-none focus:border-rose-500 focus:ring-rose-500/20"
+                maxLength={500}
+                className="glass-input h-24 resize-y focus:border-rose-500 focus:ring-rose-500/20"
               />
               {aiStatus && (
                 <p
@@ -475,34 +536,140 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
                   {aiStatus.text}
                 </p>
               )}
-            </div>
 
-            {/* Chọn nhanh hạng mục bảo dưỡng (Offline 1 chạm, đồng bộ với tab Tiện ích) */}
-            {(category === 'Bảo dưỡng' || category === 'Sửa chữa') && (
-              <div className="flex flex-col space-y-1.5">
-                <label className="text-xs text-slate-400 font-medium pl-1">
-                  Hạng mục bảo dưỡng (dùng để nhắc mốc ở tab Tiện ích)
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {maintenanceCatalog.map((item) => {
-                    const active = maintenanceItems.includes(item.id);
+              {/* Gợi ý cập nhật chu kỳ phụ tùng phát hiện từ ghi chú (chỉ lưu khi user bấm) */}
+              {aiSuggestedIntervals.length > 0 && (
+                <div className="mt-2 space-y-1.5">
+                  {aiSuggestedIntervals.map((entry) => {
+                    const found = MAINTENANCE_CATALOG.find((c) => c.id === entry.id);
                     return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => toggleMaintenanceItem(item.id)}
-                        className={`text-[11px] font-semibold px-2.5 py-1.5 rounded-xl border inline-flex items-center gap-1 transition active:scale-95 ${
-                          active
-                            ? 'bg-brand-400/15 border-brand-400/40 text-brand-300'
-                            : 'bg-surface-input border-slate-800 text-slate-300 hover:border-slate-700'
-                        }`}
+                      <div
+                        key={entry.id}
+                        className="bg-sky-400/10 border border-sky-400/30 rounded-xl p-2.5 flex items-center justify-between gap-2"
                       >
-                        {active && <Check className="w-3 h-3" />}
-                        <span>{item.shortLabel}</span>
-                      </button>
+                        <div className="min-w-0 text-[11px]">
+                          <p className="font-bold text-sky-300">
+                            Phát hiện chu kỳ: {found?.shortLabel || entry.id} → {entry.intervalKm.toLocaleString('vi-VN')} km
+                          </p>
+                          {entry.reason && <p className="text-slate-400 truncate">{entry.reason}</p>}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleApplySuggestedInterval(entry)}
+                          className="px-2.5 py-1 rounded-lg bg-sky-400 hover:bg-sky-300 text-slate-950 text-[11px] font-bold flex-shrink-0 transition"
+                        >
+                          Áp dụng
+                        </button>
+                      </div>
                     );
                   })}
                 </div>
+              )}
+
+              {/* Bản gợi ý viết gọn tùy chọn — không tự ghi đè */}
+              {aiSuggestedNotes && (
+                <div className="mt-2 bg-slate-900/80 border border-slate-700 rounded-xl p-2.5 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase">Gợi ý viết gọn (tùy chọn)</span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNotes(aiSuggestedNotes);
+                          lastNormalizedNotesRef.current = aiSuggestedNotes;
+                          setAiSuggestedNotes('');
+                        }}
+                        className="text-[11px] font-bold text-brand-300 hover:text-brand-200 px-2 py-0.5 rounded bg-brand-400/15"
+                      >
+                        Chép thay ghi chú
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setAiSuggestedNotes('')}
+                        className="text-[11px] text-slate-400 hover:text-slate-200 px-1"
+                        title="Bỏ qua"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                  <p className="text-xs text-slate-300 leading-snug">{aiSuggestedNotes}</p>
+                </div>
+              )}
+            </div>
+
+            {/* Chọn nhanh hạng mục bảo dưỡng & sửa chữa (Offline 1 chạm, đồng bộ tab Tiện ích) */}
+            {(category === 'Bảo dưỡng' || category === 'Sửa chữa') && (
+              <div className="flex flex-col space-y-3">
+                <div className="space-y-1.5">
+                  <label className="text-xs text-slate-400 font-medium pl-1">
+                    Hạng mục bảo dưỡng định kỳ (nhắc mốc ODO)
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {maintenanceCatalog.map((item) => {
+                      const active = maintenanceItems.includes(item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => toggleMaintenanceItem(item.id)}
+                          className={`text-[11px] font-semibold px-2.5 py-1.5 rounded-xl border inline-flex items-center gap-1 transition active:scale-95 ${
+                            active
+                              ? 'bg-brand-400/15 border-brand-400/40 text-brand-300'
+                              : 'bg-surface-input border-slate-800 text-slate-300 hover:border-slate-700'
+                          }`}
+                        >
+                          {active && <Check className="w-3 h-3" />}
+                          <span>{item.shortLabel}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs text-slate-400 font-medium pl-1">
+                    Nhóm sửa chữa / nâng cấp (lưu Sổ tổng hợp, không nhắc kỳ)
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {REPAIR_CATALOG.map((item) => {
+                      const active = repairCategories.includes(item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => toggleRepairCategory(item.id)}
+                          className={`text-[11px] font-semibold px-2.5 py-1.5 rounded-xl border inline-flex items-center gap-1 transition active:scale-95 ${
+                            active
+                              ? 'bg-sky-400/15 border-sky-400/40 text-sky-300'
+                              : 'bg-surface-input border-slate-800 text-slate-300 hover:border-slate-700'
+                          }`}
+                        >
+                          {active && <Check className="w-3 h-3" />}
+                          <span>{item.shortLabel}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {customTags.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 items-center">
+                    <span className="text-[11px] text-slate-400">Thẻ AI thêm:</span>
+                    {customTags.map((tag) => (
+                      <button
+                        key={tag}
+                        type="button"
+                        onClick={() => setCustomTags((prev) => prev.filter((t) => t !== tag))}
+                        className="text-[11px] font-semibold px-2 py-0.5 rounded-lg bg-amber-400/15 border border-amber-400/30 text-amber-300 inline-flex items-center gap-1"
+                        title="Bấm để bỏ thẻ"
+                      >
+                        <span>{tag}</span>
+                        <X className="w-3 h-3" />
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
@@ -552,24 +719,46 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
                     <span>{formatDateToDisplay(log.date)}</span>
                     {log.odometer && <span>• ODO: {log.odometer.toLocaleString('vi-VN')} km</span>}
                   </div>
-                  {Array.isArray(log.maintenanceItems) && log.maintenanceItems.length > 0 && (
+                  {((Array.isArray(log.maintenanceItems) && log.maintenanceItems.length > 0) ||
+                    (Array.isArray(log.repairCategories) && log.repairCategories.length > 0) ||
+                    (Array.isArray(log.customTags) && log.customTags.length > 0)) && (
                     <div className="flex flex-wrap gap-1 mt-1.5">
-                      {log.maintenanceItems.map((mId) => {
+                      {(log.maintenanceItems || []).map((mId) => {
                         const found = MAINTENANCE_CATALOG.find((c) => c.id === mId);
                         if (!found) return null;
                         return (
                           <span
-                            key={mId}
+                            key={`m_${mId}`}
                             className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-brand-400/10 text-brand-300 border border-brand-400/25"
                           >
                             {found.shortLabel}
                           </span>
                         );
                       })}
+                      {(log.repairCategories || []).map((rId) => {
+                        const found = REPAIR_CATALOG.find((c) => c.id === rId);
+                        if (!found) return null;
+                        return (
+                          <span
+                            key={`r_${rId}`}
+                            className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-sky-400/10 text-sky-300 border border-sky-400/25"
+                          >
+                            {found.shortLabel}
+                          </span>
+                        );
+                      })}
+                      {(log.customTags || []).map((tag) => (
+                        <span
+                          key={`c_${tag}`}
+                          className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-amber-400/10 text-amber-300 border border-amber-400/25"
+                        >
+                          {tag}
+                        </span>
+                      ))}
                     </div>
                   )}
                   {log.notes && (
-                    <p className="text-xs italic text-slate-400 mt-1.5 bg-slate-900/70 p-2 rounded-lg truncate">
+                    <p className="text-xs italic text-slate-300 mt-1.5 bg-slate-900/70 p-2 rounded-lg whitespace-pre-line leading-relaxed">
                       {log.notes}
                     </p>
                   )}

@@ -95,13 +95,45 @@ export async function normalizeExpenseWithAI({ notes, category, amount, odometer
   enforceClientCooldown();
 
   return await postWorkerJson('/normalize-expense', {
-    notes: trimmedNotes.slice(0, 250),
+    notes: trimmedNotes.slice(0, 350),
     category: category || '',
     amount: amount ? Number(amount) : null,
     odometer: odometer ? Number(odometer) : null,
     vehicleName: (vehicleName || '').slice(0, 80),
     vehicleType: vehicleType === 'Car' ? 'Car' : 'Motorcycle'
   });
+}
+
+/**
+ * Phân loại hàng loạt tối đa 25 bản ghi bảo dưỡng/sửa chữa cũ trong 1 lần gọi AI (không sửa notes gốc)
+ */
+export async function classifyExpensesBatchWithAI({ vehicleName, vehicleType, expenses }) {
+  const validList = (Array.isArray(expenses) ? expenses : [])
+    .filter((e) => e && e.id && typeof e.notes === 'string' && e.notes.trim().length >= 2)
+    .slice(0, 25)
+    .map((e) => ({
+      id: e.id,
+      category: e.category || 'Bảo dưỡng',
+      notes: e.notes.trim().slice(0, 240)
+    }));
+
+  if (validList.length === 0) {
+    const err = new Error('Không có bản ghi lịch sử nào có ghi chú để phân loại.');
+    err.code = 'invalid_input';
+    throw err;
+  }
+
+  enforceClientCooldown();
+
+  return await postWorkerJson(
+    '/classify-expenses-batch',
+    {
+      vehicleName: (vehicleName || '').slice(0, 80),
+      vehicleType: vehicleType === 'Car' ? 'Car' : 'Motorcycle',
+      expenses: validList
+    },
+    22000
+  );
 }
 
 function readCache(storageKey) {

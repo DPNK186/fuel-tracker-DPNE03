@@ -2,6 +2,21 @@
 
 Tất cả các thay đổi quan trọng của dự án sẽ được ghi nhận tại đây.
 
+## 🚀 [1.5.0] - 2026-12-11
+
+### Added & Improved (Bảo toàn Ghi chú Tay, Mở rộng Danh mục & Sổ Tổng hợp Bảo dưỡng / Sửa chữa)
+
+- **Bảo vệ tuyệt đối ghi chú nhập tay của người dùng (`ExpenseForm.jsx`):**
+  - Bỏ hành vi AI tự động ghi đè ô `Ghi chú` (`notes`), bảo toàn 100% số hiệu phụ tùng, khuyến cáo và chu kỳ hãng; tăng giới hạn nhập lên 500 ký tự và hiển thị đầy đủ nhiều dòng (`whitespace-pre-line`).
+  - Tự động phát hiện chu kỳ phụ tùng trong ghi chú (`suggestedIntervals`, VD: nước làm mát 50.000 km) kèm nút **Áp dụng** tùy chọn; bản viết gọn của AI chỉ hiển thị dạng gợi ý tham khảo, không tự ghi đè.
+- **Mở rộng Danh mục Bảo dưỡng & Sửa chữa (`vehicleUtilities.js`, `ExpenseForm.jsx`):**
+  - Thêm 4 hạng mục bảo dưỡng định kỳ mới: **Kim phun & Buồng đốt**, **Bộ côn / Bố nồi**, **Vòng bi & Cổ xe**, **Phuộc / Giảm xóc**.
+  - Thêm danh mục Sửa chữa / Nâng cấp không nhắc kỳ (`REPAIR_CATALOG`: *Điện & Smartkey*, *Bình & Bơm xăng*, *Động cơ & Phốt*, *Dàn áo & Phụ kiện*) và hỗ trợ thẻ `customTags` động từ Gemini AI.
+- **Sổ Tổng hợp Bảo dưỡng & Sửa chữa & Phân loại Batch AI (`UtilitiesView.jsx`, `aiAssistant.js`, `oauth-worker.js`):**
+  - Bổ sung chế độ **Sổ tổng hợp** ngay trong tab Bảo dưỡng, gom 100% bản ghi Bảo dưỡng & Sửa chữa theo 6 nhóm hệ thống (số lần, tổng chi phí, ODO gần nhất, giữ nguyên ghi chú gốc & mã phụ tùng).
+  - Thêm endpoint `POST /classify-expenses-batch` trên Cloudflare Worker và nút **Phân loại lịch sử cũ bằng AI (1 lần)** giúp gắn thẻ hàng loạt tối đa 25 bản ghi cũ mà không sửa ghi chú gốc.
+- **Bảo mật dữ liệu cá nhân (`.gitignore`):** Thêm `fuel_tracker_backup_*.json` vào `.gitignore`.
+
 ## 🚀 [1.4.3] - 2026-12-10
 
 ### Added (Card Mốc Bảo Dưỡng trên Trang Tổng Quan)

@@ -19,21 +19,28 @@ import {
   Bike,
   SlidersHorizontal,
   Check,
-  X
+  X,
+  ClipboardList,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
 import {
   TIRE_PROFILES,
   LOAD_OPTIONS,
   USAGE_OPTIONS,
+  MAINTENANCE_CATALOG,
+  REPAIR_CATALOG,
   detectVehicleProfile,
   calculateTirePressure,
   evaluateMaintenanceSchedule,
-  getMaintenanceCatalogForVehicle
+  getMaintenanceCatalogForVehicle,
+  buildServiceLedger
 } from '../data/vehicleUtilities';
 import {
   fetchTireAdviceWithAI,
   getCachedTireAdvice,
   fetchMaintenanceAdviceWithAI,
+  classifyExpensesBatchWithAI,
   isAiAssistantAvailable
 } from '../services/aiAssistant';
 
@@ -124,6 +131,12 @@ export default function UtilitiesView({ currentVehicleId, onLogMaintenance, init
   const [maintAiPreview, setMaintAiPreview] = useState(null);
   const [maintAiError, setMaintAiError] = useState('');
   const [maintAiAppliedMsg, setMaintAiAppliedMsg] = useState('');
+
+  // Chế độ xem trong tab Mốc bảo dưỡng: 'schedule' (Nhắc mốc ODO) | 'ledger' (Sổ tổng hợp Bảo dưỡng & Sửa chữa)
+  const [maintenanceViewMode, setMaintenanceViewMode] = useState('schedule');
+  const [expandedLedgerGroups, setExpandedLedgerGroups] = useState({});
+  const [batchAiLoading, setBatchAiLoading] = useState(false);
+  const [batchAiMsg, setBatchAiMsg] = useState(null); // { type: 'success' | 'error', text: string }
 
   // Lắng nghe đồng bộ dữ liệu Tiện ích từ Google Drive / khôi phục JSON
   useEffect(() => {
@@ -386,6 +399,77 @@ export default function UtilitiesView({ currentVehicleId, onLogMaintenance, init
     () => evaluateMaintenanceSchedule(activeVehicle, effectiveOdo, vehicleExpenses, activeCustomIntervals),
     [activeVehicle, effectiveOdo, vehicleExpenses, activeCustomIntervals]
   );
+
+  const serviceLedger = useMemo(() => buildServiceLedger(vehicleExpenses), [vehicleExpenses]);
+
+  const toggleLedgerGroup = (groupId) => {
+    setExpandedLedgerGroups((prev) => ({
+      ...prev,
+      [groupId]: prev[groupId] === undefined ? false : !prev[groupId]
+    }));
+  };
+
+  const handleBatchClassifyHistory = async () => {
+    if (!activeVehicle) return;
+    const serviceList = vehicleExpenses.filter(
+      (e) => (e.category === 'Bảo dưỡng' || e.category === 'Sửa chữa') && e.notes && e.notes.trim().length >= 2
+    );
+    if (serviceList.length === 0) {
+      setBatchAiMsg({ type: 'error', text: 'Chưa có bản ghi Bảo dưỡng / Sửa chữa nào có ghi chú để phân loại.' });
+      return;
+    }
+
+    setBatchAiLoading(true);
+    setBatchAiMsg(null);
+    try {
+      const res = await classifyExpensesBatchWithAI({
+        vehicleName: activeVehicle.name,
+        vehicleType,
+        expenses: serviceList
+      });
+
+      const results = Array.isArray(res?.results) ? res.results : [];
+      if (results.length === 0) {
+        setBatchAiMsg({ type: 'error', text: 'AI không tìm thấy hạng mục mới để cập nhật.' });
+        return;
+      }
+
+      const byId = new Map(serviceList.map((e) => [String(e.id), e]));
+      let updatedCount = 0;
+
+      await db.transaction('rw', db.expenses, async () => {
+        for (const item of results) {
+          const orig = byId.get(String(item.id));
+          if (!orig) continue;
+          const mergedMaint = Array.from(new Set([...(orig.maintenanceItems || []), ...(item.maintenanceItems || [])]));
+          const mergedRepair = Array.from(new Set([...(orig.repairCategories || []), ...(item.repairCategories || [])]));
+          const mergedCustom = Array.from(new Set([...(orig.customTags || []), ...(item.customTags || [])])).slice(0, 4);
+
+          // Chỉ cập nhật tags phân loại, TUYỆT ĐỐI KHÔNG động vào notes gốc của người dùng
+          await db.expenses.update(orig.id, {
+            maintenanceItems: mergedMaint,
+            repairCategories: mergedRepair,
+            customTags: mergedCustom
+          });
+          updatedCount += 1;
+        }
+      });
+
+      if (updatedCount > 0) {
+        localStorage.setItem('google_drive_unsynced_changes', 'true');
+        window.dispatchEvent(new CustomEvent('unsynced-changes-updated'));
+      }
+
+      setBatchAiMsg({
+        type: 'success',
+        text: `Đã phân loại & gắn thẻ cho ${updatedCount} bản ghi lịch sử (giữ nguyên 100% ghi chú gốc).`
+      });
+    } catch (err) {
+      setBatchAiMsg({ type: 'error', text: err.message || 'Không thể phân loại lịch sử bằng AI lúc này.' });
+    } finally {
+      setBatchAiLoading(false);
+    }
+  };
 
   const maintenanceSummary = useMemo(() => {
     return maintenanceList.reduce(
@@ -719,12 +803,205 @@ export default function UtilitiesView({ currentVehicleId, onLogMaintenance, init
       )}
 
       {/* ================================================= */}
-      {/* TAB CON 2: GỢI Ý MỐC BẢO DƯỠNG THEO ODO           */}
+      {/* TAB CON 2: GỢI Ý MỐC BẢO DƯỠNG & SỔ TỔNG HỢP      */}
       {/* ================================================= */}
       {subTab === 'maintenance' && (
         <div className="space-y-4 animate-fade-in">
-          {/* Khối ODO hiện tại & tổng quan trạng thái */}
-          <div className="surface-card rounded-3xl p-5 space-y-4">
+          {/* Chuyển đổi nhanh: Nhắc mốc ODO <-> Sổ tổng hợp Bảo dưỡng & Sửa chữa */}
+          <div className="grid grid-cols-2 gap-1.5 p-1 bg-surface-input border border-slate-800 rounded-2xl">
+            <button
+              type="button"
+              onClick={() => setMaintenanceViewMode('schedule')}
+              className={`min-h-[38px] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+                maintenanceViewMode === 'schedule'
+                  ? 'bg-brand-400/15 text-brand-300 border border-brand-400/30'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Clock className="w-3.5 h-3.5" />
+              <span>Nhắc mốc ODO</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMaintenanceViewMode('ledger')}
+              className={`min-h-[38px] rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+                maintenanceViewMode === 'ledger'
+                  ? 'bg-sky-400/15 text-sky-300 border border-sky-400/30'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <ClipboardList className="w-3.5 h-3.5" />
+              <span>Sổ tổng hợp ({serviceLedger.totalRecords})</span>
+            </button>
+          </div>
+
+          {maintenanceViewMode === 'ledger' ? (
+            /* CHẾ ĐỘ 2: SỔ TỔNG HỢP 100% BẢO DƯỠNG & SỬA CHỮA THEO NHÓM */
+            <div className="space-y-4 animate-fade-in">
+              <div className="surface-card rounded-3xl p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-xs text-slate-400 font-semibold">Tổng hợp Bảo dưỡng & Sửa chữa</p>
+                    <p className="text-xl font-extrabold text-sky-300 num-tabular mt-0.5">
+                      {serviceLedger.totalAmount.toLocaleString('vi-VN')} đ
+                    </p>
+                    <p className="text-[11px] text-slate-400 num-tabular">
+                      {serviceLedger.totalRecords} lần thực hiện • {serviceLedger.groups.length} nhóm hạng mục
+                    </p>
+                  </div>
+                </div>
+
+                {isAiAssistantAvailable() && activeVehicle && serviceLedger.totalRecords > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleBatchClassifyHistory}
+                    disabled={batchAiLoading}
+                    className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-brand-400/15 hover:bg-brand-400/25 border border-brand-400/35 text-brand-300 text-xs font-bold inline-flex items-center justify-center gap-2 transition active:scale-[0.98] disabled:opacity-50"
+                  >
+                    {batchAiLoading ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Đang phân loại lịch sử bằng AI...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="w-4 h-4" />
+                        <span>Phân loại lịch sử cũ bằng AI (1 lần)</span>
+                      </>
+                    )}
+                  </button>
+                )}
+
+                {batchAiMsg && (
+                  <p
+                    className={`text-xs px-3 py-2 rounded-xl border ${
+                      batchAiMsg.type === 'success'
+                        ? 'bg-brand-400/10 border-brand-400/25 text-brand-300'
+                        : 'bg-amber-500/10 border-amber-400/25 text-amber-300'
+                    }`}
+                  >
+                    {batchAiMsg.text}
+                  </p>
+                )}
+              </div>
+
+              {serviceLedger.groups.length === 0 ? (
+                <div className="surface-card rounded-3xl p-6 text-center space-y-2">
+                  <p className="text-sm font-semibold text-slate-300">Chưa có lịch sử Bảo dưỡng hoặc Sửa chữa</p>
+                  <p className="text-xs text-slate-400">
+                    Mọi khoản chi phí thuộc danh mục Bảo dưỡng hoặc Sửa chữa sẽ tự động tổng hợp theo nhóm tại đây.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {serviceLedger.groups.map((group) => {
+                    const isOpen = expandedLedgerGroups[group.id] !== false;
+                    return (
+                      <div key={group.id} className="surface-card rounded-2xl border border-slate-800 overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => toggleLedgerGroup(group.id)}
+                          className="w-full p-4 flex items-center justify-between gap-2 text-left hover:bg-slate-800/40 transition"
+                        >
+                          <div className="min-w-0">
+                            <h4 className="text-sm font-bold text-slate-100">{group.label}</h4>
+                            <p className="text-[11px] text-slate-400 mt-0.5 num-tabular">
+                              {group.records.length} lần • {group.totalAmount.toLocaleString('vi-VN')} đ
+                              {group.lastOdo ? ` • Gần nhất: ${group.lastOdo.toLocaleString('vi-VN')} km` : ''}
+                            </p>
+                          </div>
+                          <span className="p-1.5 rounded-lg bg-surface-input text-slate-400 flex-shrink-0">
+                            {isOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                          </span>
+                        </button>
+
+                        {isOpen && (
+                          <div className="px-4 pb-4 space-y-2.5 border-t border-slate-800/80 pt-3">
+                            {group.records.map((rec) => (
+                              <div
+                                key={`${group.id}_${rec.id}`}
+                                className="bg-surface-input border border-slate-800/90 rounded-xl p-3 space-y-1.5"
+                              >
+                                <div className="flex items-center justify-between gap-2 text-xs num-tabular">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span
+                                      className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
+                                        rec.category === 'Sửa chữa'
+                                          ? 'bg-rose-400/15 text-rose-300 border-rose-400/25'
+                                          : 'bg-brand-400/15 text-brand-300 border-brand-400/25'
+                                      }`}
+                                    >
+                                      {rec.category}
+                                    </span>
+                                    <span className="text-slate-300 font-semibold">{formatDateDisplay(rec.date)}</span>
+                                    {rec.odometer && (
+                                      <span className="text-slate-400">• {Number(rec.odometer).toLocaleString('vi-VN')} km</span>
+                                    )}
+                                  </div>
+                                  <span className="font-bold text-slate-100 flex-shrink-0">
+                                    {Number(rec.amount || 0).toLocaleString('vi-VN')} đ
+                                  </span>
+                                </div>
+
+                                {(rec.resolvedMaintenanceItems.length > 0 ||
+                                  rec.resolvedRepairCategories.length > 0 ||
+                                  rec.resolvedCustomTags.length > 0) && (
+                                  <div className="flex flex-wrap gap-1">
+                                    {rec.resolvedMaintenanceItems.map((mId) => {
+                                      const found = MAINTENANCE_CATALOG.find((c) => c.id === mId);
+                                      if (!found) return null;
+                                      return (
+                                        <span
+                                          key={`lm_${mId}`}
+                                          className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-brand-400/10 text-brand-300 border border-brand-400/20"
+                                        >
+                                          {found.shortLabel}
+                                        </span>
+                                      );
+                                    })}
+                                    {rec.resolvedRepairCategories.map((rId) => {
+                                      const found = REPAIR_CATALOG.find((c) => c.id === rId);
+                                      if (!found) return null;
+                                      return (
+                                        <span
+                                          key={`lr_${rId}`}
+                                          className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-400/10 text-sky-300 border border-sky-400/20"
+                                        >
+                                          {found.shortLabel}
+                                        </span>
+                                      );
+                                    })}
+                                    {rec.resolvedCustomTags.map((tag) => (
+                                      <span
+                                        key={`lc_${tag}`}
+                                        className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-400/10 text-amber-300 border border-amber-400/20"
+                                      >
+                                        {tag}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+
+                                {rec.notes && (
+                                  <p className="text-xs text-slate-200 whitespace-pre-line leading-relaxed bg-slate-900/60 rounded-lg p-2">
+                                    {rec.notes}
+                                  </p>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ) : (
+            /* CHẾ ĐỘ 1: NHẮC MỐC BẢO DƯỠNG ĐỊNH KỲ THEO ODO */
+            <div className="space-y-4">
+              {/* Khối ODO hiện tại & tổng quan trạng thái */}
+              <div className="surface-card rounded-3xl p-5 space-y-4">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="text-xs text-slate-400 font-semibold">ODO đối chiếu hiện tại</p>
@@ -1184,6 +1461,8 @@ export default function UtilitiesView({ currentVehicleId, onLogMaintenance, init
               );
             })}
           </div>
+            </div>
+          )}
         </div>
       )}
     </div>

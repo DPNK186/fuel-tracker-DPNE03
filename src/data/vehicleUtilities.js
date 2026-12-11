@@ -360,12 +360,119 @@ export const MAINTENANCE_CATALOG = [
     shortLabel: 'Ắc quy',
     appliesTo: ['Motorcycle', 'Car'],
     intervals: { Motorcycle: 20000, Car: 40000 },
-    keywords: ['ac quy', 'binh dien', 'binh ac quy', 'thay binh', 'battery'],
+    keywords: ['ac quy', 'acquy', 'binh dien', 'binh ac quy', 'thay binh', 'battery', 'gs gts', 'gs gtz'],
     tip: 'Tuổi thọ trung bình 2–3 năm, kiểm tra điện áp nếu đề máy yếu.'
+  },
+  {
+    id: 'fuel_injector',
+    label: 'Vệ sinh kim phun / buồng đốt',
+    shortLabel: 'Kim phun & Buồng đốt',
+    appliesTo: ['Motorcycle', 'Car'],
+    intervals: { Motorcycle: 12000, Car: 20000 },
+    presets: { Motorcycle: [8000, 10000, 12000, 15000], Car: [15000, 20000, 30000] },
+    keywords: ['kim phun', 'buong dot', 'fuel cleaner', 'phu gia xang', 've sinh hong ga', 'hong ga', 'carbon cleaner', 'dialzter'],
+    tip: 'Vệ sinh kim phun, họng ga & buồng đốt định kỳ giúp xe bốc, ổn định ga và tiết kiệm xăng.'
+  },
+  {
+    id: 'clutch_service',
+    label: 'Kiểm tra / thay bố nồi & lò xo nồi',
+    shortLabel: 'Bộ côn / Bố nồi',
+    appliesTo: ['Motorcycle'],
+    motoSubtypes: ['underbone', 'manual_clutch'],
+    intervals: { Motorcycle: 25000 },
+    presets: { Motorcycle: [20000, 25000, 30000, 40000] },
+    keywords: ['bo noi', 'lo xo noi', 'la bo', 'bo con', 'la con', 'la sat', 'thay con'],
+    tip: 'Bố nồi & lò xo nồi tốt giúp bắt côn chắc, không trượt nồi khi tăng tốc.'
+  },
+  {
+    id: 'bearing_steering',
+    label: 'Kiểm tra vòng bi bánh & cổ phốt',
+    shortLabel: 'Vòng bi & Cổ xe',
+    appliesTo: ['Motorcycle', 'Car'],
+    intervals: { Motorcycle: 15000, Car: 40000 },
+    presets: { Motorcycle: [12000, 15000, 20000], Car: [30000, 40000, 50000] },
+    keywords: ['vong bi', 'bac dan', 'co phốt', 'co phot', 'chen co', 'co xe', 'bi banh'],
+    tip: 'Kiểm tra & bôi trơn vòng bi bánh, chén cổ giúp tay lái nhẹ, không đảo bánh hay khựng cổ.'
+  },
+  {
+    id: 'suspension',
+    label: 'Bảo dưỡng phuộc / giảm xóc',
+    shortLabel: 'Phuộc / Giảm xóc',
+    appliesTo: ['Motorcycle', 'Car'],
+    intervals: { Motorcycle: 20000, Car: 50000 },
+    presets: { Motorcycle: [15000, 20000, 30000], Car: [40000, 50000, 60000] },
+    keywords: ['phuoc', 'giam xoc', 'dau phuoc', 'phot phuoc', 'ty phuoc'],
+    tip: 'Kiểm tra xì dầu phốt phuộc và thay dầu phuộc giúp xe đầm chắc khi qua ổ gà.'
   }
 ];
 
 export const ALLOWED_MAINTENANCE_IDS = MAINTENANCE_CATALOG.map((item) => item.id);
+
+// ==========================================
+// 3. DANH MỤC SỬA CHỮA / THAY THẾ / NÂNG CẤP (KHÔNG NHẮC KỲ ODO)
+// ==========================================
+export const REPAIR_CATALOG = [
+  {
+    id: 'electrical_ignition',
+    label: 'Điện / Đánh lửa / Smartkey / Đèn',
+    shortLabel: 'Điện & Smartkey',
+    keywords: ['smartkey', 'fastlock', 'khoa thong minh', 'mobin', 'mo bin', 'ic ', 'sac ', 'den led', 'bong den', 'coi xe', 'day dien', 'cuon lua', 'role']
+  },
+  {
+    id: 'fuel_system_repair',
+    label: 'Bình xăng / Bơm xăng / Hệ thống nhiên liệu',
+    shortLabel: 'Bình & Bơm xăng',
+    keywords: ['binh xang', 'bom xang', 'loc xang', 'day xang', 'phao xang', 'nap binh xang']
+  },
+  {
+    id: 'drivetrain_engine_repair',
+    label: 'Sửa chữa Động cơ / Truyền động / Phốt',
+    shortLabel: 'Động cơ & Phốt',
+    keywords: ['phot lap', 'cot ben', 'bi con', 'cao su bo noi', 'truyen dong', 'lam may', 'supap', 'xupap', 'sen cam', 'tang cam', 'gioang', 'ron may']
+  },
+  {
+    id: 'body_accessories',
+    label: 'Dàn áo / Khung sườn / Phụ kiện khác',
+    shortLabel: 'Dàn áo & Phụ kiện',
+    keywords: ['dan ao', 'guong', 'kinh chieu hau', 'yen xe', 'baga', 'chong do', 'chan bun', 'tem xe', 'son xe', 'tay thang', 'bao tay']
+  }
+];
+
+export const ALLOWED_REPAIR_IDS = REPAIR_CATALOG.map((item) => item.id);
+
+// Các nhóm tổng hợp cho Sổ Bảo Dưỡng & Sửa Chữa (gom 100% chi phí Bảo dưỡng & Sửa chữa)
+export const SERVICE_LEDGER_GROUPS = [
+  {
+    id: 'fluids',
+    label: 'Nhớt, Lọc & Chất lỏng',
+    itemIds: ['engine_oil', 'gear_oil', 'oil_filter', 'air_filter', 'cabin_filter', 'coolant', 'transmission_fluid']
+  },
+  {
+    id: 'fuel_ignition',
+    label: 'Kim phun, Bugi & Hệ thống xăng',
+    itemIds: ['fuel_injector', 'spark_plug', 'fuel_system_repair']
+  },
+  {
+    id: 'drivetrain',
+    label: 'Truyền động, NSD, Côn & Động cơ',
+    itemIds: ['chain_sprocket', 'belt_cvt', 'clutch_service', 'drivetrain_engine_repair']
+  },
+  {
+    id: 'brakes_tires_chassis',
+    label: 'Phanh, Lốp, Vòng bi & Phuộc',
+    itemIds: ['brake_service', 'tires', 'tire_rotation', 'bearing_steering', 'suspension']
+  },
+  {
+    id: 'electrical',
+    label: 'Điện, Ắc quy & Smartkey',
+    itemIds: ['battery', 'electrical_ignition']
+  },
+  {
+    id: 'body_other',
+    label: 'Dàn áo, Phụ kiện & Hạng mục khác',
+    itemIds: ['body_accessories']
+  }
+];
 
 export function getMaintenanceCatalogForVehicle(vehicle) {
   const type = vehicle?.type === 'Car' ? 'Car' : 'Motorcycle';
@@ -403,6 +510,90 @@ export function inferMaintenanceItemsFromText(notes = '', category = '') {
   return matched;
 }
 
+export function inferRepairCategoriesFromText(notes = '', category = '') {
+  const clean = removeVietnameseTones(`${category} ${notes}`);
+  if (!clean) return [];
+
+  const matched = [];
+  for (const item of REPAIR_CATALOG) {
+    if (item.keywords.some((kw) => clean.includes(kw))) {
+      matched.push(item.id);
+    }
+  }
+  return matched;
+}
+
+/**
+ * Tổng hợp 100% lịch sử Bảo dưỡng & Sửa chữa theo nhóm hệ thống (không bỏ sót bất kỳ mục nào)
+ */
+export function buildServiceLedger(expenses = []) {
+  const serviceExpenses = expenses
+    .filter((exp) => exp.category === 'Bảo dưỡng' || exp.category === 'Sửa chữa')
+    .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (Number(b.odometer) || 0) - (Number(a.odometer) || 0));
+
+  const groupBuckets = SERVICE_LEDGER_GROUPS.map((g) => ({
+    ...g,
+    records: [],
+    totalAmount: 0,
+    lastDate: null,
+    lastOdo: null
+  }));
+
+  const bucketById = new Map(groupBuckets.map((g) => [g.id, g]));
+
+  for (const exp of serviceExpenses) {
+    const explicitMaint = Array.isArray(exp.maintenanceItems) ? exp.maintenanceItems : [];
+    const inferredMaint = inferMaintenanceItemsFromText(exp.notes, exp.category);
+    const allMaint = Array.from(new Set([...explicitMaint, ...inferredMaint]));
+
+    const explicitRepair = Array.isArray(exp.repairCategories) ? exp.repairCategories : [];
+    const inferredRepair = inferRepairCategoriesFromText(exp.notes, exp.category);
+    const allRepair = Array.from(new Set([...explicitRepair, ...inferredRepair]));
+
+    const allItemIds = [...allMaint, ...allRepair];
+    const customTags = Array.isArray(exp.customTags) ? exp.customTags : [];
+
+    // Xác định tất cả các nhóm liên quan tới bản ghi này
+    const matchedGroupIds = new Set();
+    for (const group of SERVICE_LEDGER_GROUPS) {
+      if (allItemIds.some((id) => group.itemIds.includes(id))) {
+        matchedGroupIds.add(group.id);
+      }
+    }
+
+    // Nếu bản ghi chưa khớp nhóm nào -> luôn đưa vào nhóm "Dàn áo, Phụ kiện & Hạng mục khác" để không bao giờ bị sót
+    if (matchedGroupIds.size === 0) {
+      matchedGroupIds.add('body_other');
+    }
+
+    const enrichedRecord = {
+      ...exp,
+      resolvedMaintenanceItems: allMaint,
+      resolvedRepairCategories: allRepair,
+      resolvedCustomTags: customTags
+    };
+
+    for (const gId of matchedGroupIds) {
+      const bucket = bucketById.get(gId);
+      if (!bucket) continue;
+      bucket.records.push(enrichedRecord);
+      bucket.totalAmount += Number(exp.amount) || 0;
+      if (!bucket.lastDate || (exp.date && exp.date > bucket.lastDate)) {
+        bucket.lastDate = exp.date || bucket.lastDate;
+      }
+      if (Number(exp.odometer) > 0 && (!bucket.lastOdo || Number(exp.odometer) > bucket.lastOdo)) {
+        bucket.lastOdo = Number(exp.odometer);
+      }
+    }
+  }
+
+  return {
+    totalRecords: serviceExpenses.length,
+    totalAmount: serviceExpenses.reduce((sum, e) => sum + (Number(e.amount) || 0), 0),
+    groups: groupBuckets.filter((g) => g.records.length > 0)
+  };
+}
+
 /**
  * Đánh giá trạng thái từng mốc bảo dưỡng theo ODO hiện tại & lịch sử chi phí
  */
@@ -430,12 +621,12 @@ export function evaluateMaintenanceSchedule(vehicle, currentOdo, expenses = [], 
     const isCustomInterval = Number.isFinite(customVal) && customVal >= 500 && customVal <= 200000;
     const intervalKm = isCustomInterval ? Math.round(customVal) : defaultIntervalKm;
 
-    // Tìm lần thực hiện gần nhất trong lịch sử chi phí
+    // Tìm lần thực hiện gần nhất trong lịch sử chi phí (kết hợp thẻ đã gắn + suy luận từ khóa cho dữ liệu cũ)
     let lastRecord = null;
     for (const exp of sortedExpenses) {
       const explicitIds = Array.isArray(exp.maintenanceItems) ? exp.maintenanceItems : [];
       const hasExplicit = explicitIds.includes(item.id);
-      const hasInferred = explicitIds.length === 0 && inferMaintenanceItemsFromText(exp.notes, exp.category).includes(item.id);
+      const hasInferred = inferMaintenanceItemsFromText(exp.notes, exp.category).includes(item.id);
       if (hasExplicit || hasInferred) {
         lastRecord = exp;
         break;
