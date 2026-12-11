@@ -72,7 +72,8 @@ async function postWorkerJson(path, body, timeoutMs = 15000) {
   try {
     return await attempt(timeoutMs);
   } catch (firstErr) {
-    const isTransient = !firstErr.status || firstErr.status >= 500 || firstErr.code === 'timeout';
+    // Chỉ retry 1 lần cho lỗi mạng tạm thời / 5xx (KHÔNG retry khi timeout để tránh đốt gấp đôi quota)
+    const isTransient = (!firstErr.status || firstErr.status >= 500) && firstErr.code !== 'timeout';
     if (isTransient && navigator.onLine) {
       await new Promise((resolve) => setTimeout(resolve, 600));
       return await attempt(timeoutMs + 3000);

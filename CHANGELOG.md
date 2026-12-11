@@ -2,6 +2,15 @@
 
 Tất cả các thay đổi quan trọng của dự án sẽ được ghi nhận tại đây.
 
+## 🚀 [1.6.1] - 2026-12-11
+
+### Fixed (Tối ưu Tốc độ Gợi ý Bảo dưỡng AI & Giới hạn Tần suất Worker)
+
+- **Khắc phục lỗi phản hồi chậm / timeout ở `/maintenance-advice` & `/vehicle-advice` (`oauth-worker.js`, `aiAssistant.js`):**
+  - Chuyển `DEFAULT_ADVISOR_MODEL` về `gemini-3.5-flash-lite` (giảm thời gian phản hồi xuống ~1–2 giây, vẫn cho phép ghi đè qua `GEMINI_ADVISOR_MODEL`), rút ngắn upstream timeout mỗi lượt xuống `10s` để chuyển fallback nhanh hơn.
+  - Bỏ tự động retry khi gặp `timeout` phía client nhằm tránh tiêu tốn gấp đôi lượt gọi AI.
+- **Điều chỉnh ngưỡng Rate Limit theo IP (`oauth-worker.js`):** Nâng ngưỡng bảo vệ từ `8/phút · 30/ngày` lên `12/phút · 80/ngày` để phù hợp hơn khi sử dụng nhiều xe/thiết bị trên cùng Wi-Fi gia đình.
+
 ## 🚀 [1.6.0] - 2026-12-11
 
 ### Added & Security (Bảo mật Token WebCrypto PWA, Tối ưu Model Gemini & Quét Hóa Đơn Vision AI)

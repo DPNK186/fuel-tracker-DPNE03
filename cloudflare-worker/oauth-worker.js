@@ -17,7 +17,7 @@
 
 const GOOGLE_TOKEN_ENDPOINT = 'https://oauth2.googleapis.com/token';
 const DEFAULT_FAST_MODEL = 'gemini-3.5-flash-lite';
-const DEFAULT_ADVISOR_MODEL = 'gemini-4-hydrogen';
+const DEFAULT_ADVISOR_MODEL = 'gemini-3.5-flash-lite';
 const DEFAULT_FALLBACK_MODEL = 'gemini-3.1-flash-lite';
 const MAX_BASE64_LENGTH = 450000; // ~330KB ảnh cắt ODO
 const MAX_RECEIPT_BASE64_LENGTH = 550000; // ~400KB ảnh hóa đơn
@@ -25,8 +25,8 @@ const MAX_JSON_BODY_BYTES = 650000;
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 // Giới hạn chống lạm dụng API theo IP (bảo vệ quota miễn phí cho mọi người dùng)
-const AI_RATE_LIMIT_PER_MIN = 8;
-const AI_RATE_LIMIT_PER_DAY = 30;
+const AI_RATE_LIMIT_PER_MIN = 12;
+const AI_RATE_LIMIT_PER_DAY = 80;
 const VEHICLE_ADVICE_CACHE_TTL_SEC = 86400; // 24 giờ
 
 // Allowlists đồng bộ với Frontend
@@ -334,7 +334,7 @@ async function invokeGemini(model, apiKey, body) {
         'x-goog-api-key': apiKey
       },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(14000)
+      signal: AbortSignal.timeout(10000)
     });
   } catch (err) {
     if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
