@@ -1,4 +1,8 @@
 import { db } from '../db/db';
+import { secureTokenStore } from './secureTokenStore';
+
+// Di trú an toàn token cũ từ localStorage sang bộ nhớ RAM + WebCrypto Vault
+secureTokenStore.migrateLegacyTokens().catch(() => {});
 
 const CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '425147321997-ojjgks40prnbj1npse9c7o4jqjms4gp9.apps.googleusercontent.com';
 const OAUTH_WORKER_URL = (import.meta.env.VITE_OAUTH_WORKER_URL || 'https://fuel-tracker-dpne03.dpn-e103a.workers.dev').trim().replace(/\/+$/, '');
@@ -678,27 +682,25 @@ export const googleDriveService = {
     return Boolean(OAUTH_WORKER_URL);
   },
 
-  // Kiểm tra xem đã lưu refresh_token để tự gia hạn ngầm chưa
+  // Kiểm tra xem đã lưu refresh_token bảo mật trong Vault để tự gia hạn ngầm chưa
   hasRefreshToken() {
-    return Boolean(localStorage.getItem('google_refresh_token'));
+    return secureTokenStore.hasRefreshTokenSync();
   },
 
-  // Lưu thông tin token nhận được và đặt lịch tự gia hạn ngầm
-  saveTokenSession(accessToken, expiresIn, refreshToken = null) {
+  // Lưu thông tin token bảo mật (Access Token trong RAM, Refresh Token mã hóa AES-GCM trong IndexedDB Vault)
+  async saveTokenSession(accessToken, expiresIn, refreshToken = null) {
     const ttlSeconds = parseInt(expiresIn, 10) || 3600;
-    const expiresAt = Date.now() + ttlSeconds * 1000;
 
-    localStorage.setItem('google_access_token', accessToken);
-    localStorage.setItem('google_token_expires_at', expiresAt.toString());
+    secureTokenStore.setAccessToken(accessToken, ttlSeconds);
     localStorage.setItem('google_logged_in', 'true');
     if (refreshToken) {
-      localStorage.setItem('google_refresh_token', refreshToken);
+      await secureTokenStore.saveRefreshToken(refreshToken);
     }
 
     this.scheduleProactiveRefresh(ttlSeconds);
   },
 
-  // Chờ thư viện Google SDK sẵn sàng (tối đa timeoutMs)
+  // Chờ thư viện Google GIS SDK sẵn sàng qua sự kiện load (không dùng polling setInterval)
   waitForGoogleSDK(timeoutMs = 5000) {
     return new Promise((resolve) => {
       if (window.google?.accounts?.oauth2) {
@@ -706,16 +708,41 @@ export const googleDriveService = {
         return;
       }
 
-      const startTime = Date.now();
-      const interval = setInterval(() => {
-        if (window.google?.accounts?.oauth2) {
-          clearInterval(interval);
-          resolve(true);
-        } else if (Date.now() - startTime >= timeoutMs) {
-          clearInterval(interval);
-          resolve(false);
+      if (typeof document === 'undefined') {
+        resolve(false);
+        return;
+      }
+
+      let settled = false;
+      const finish = (ok) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (scriptEl) {
+          scriptEl.removeEventListener('load', onLoad);
+          scriptEl.removeEventListener('error', onError);
         }
-      }, 200);
+        resolve(ok);
+      };
+
+      const onLoad = () => finish(Boolean(window.google?.accounts?.oauth2));
+      const onError = () => finish(false);
+
+      const timer = setTimeout(() => {
+        finish(Boolean(window.google?.accounts?.oauth2));
+      }, timeoutMs);
+
+      let scriptEl = document.querySelector('script[src*="accounts.google.com/gsi/client"]');
+      if (!scriptEl) {
+        scriptEl = document.createElement('script');
+        scriptEl.src = 'https://accounts.google.com/gsi/client';
+        scriptEl.async = true;
+        scriptEl.defer = true;
+        document.head.appendChild(scriptEl);
+      }
+
+      scriptEl.addEventListener('load', onLoad, { once: true });
+      scriptEl.addEventListener('error', onError, { once: true });
     });
   },
 
@@ -727,10 +754,10 @@ export const googleDriveService = {
     this.tokenClient = window.google.accounts.oauth2.initTokenClient({
       client_id: CLIENT_ID,
       scope: SCOPES,
-      callback: (tokenResponse) => {
+      callback: async (tokenResponse) => {
         const isError = !!tokenResponse.error;
         if (!isError) {
-          this.saveTokenSession(tokenResponse.access_token, tokenResponse.expires_in);
+          await this.saveTokenSession(tokenResponse.access_token, tokenResponse.expires_in);
           window.dispatchEvent(new CustomEvent('google-drive-login-success'));
         } else {
           console.error('Google OAuth Callback Error:', tokenResponse.error);
@@ -777,7 +804,7 @@ export const googleDriveService = {
             throw new Error(data.error || 'Không thể đổi mã xác thực từ Cloudflare Worker');
           }
 
-          this.saveTokenSession(data.access_token, data.expires_in, data.refresh_token);
+          await this.saveTokenSession(data.access_token, data.expires_in, data.refresh_token);
           window.dispatchEvent(new CustomEvent('google-drive-login-success'));
         } catch (err) {
           console.error('Cloudflare Worker token exchange failed:', err);
@@ -789,10 +816,10 @@ export const googleDriveService = {
     return this.codeClient;
   },
 
-  // Gia hạn access_token hoàn toàn ngầm thông qua Cloudflare Worker + Refresh Token
+  // Gia hạn access_token hoàn toàn ngầm thông qua Cloudflare Worker + Refresh Token đã mã hóa
   async refreshTokenViaWorker() {
     if (!OAUTH_WORKER_URL) return false;
-    const refreshToken = localStorage.getItem('google_refresh_token');
+    const refreshToken = await secureTokenStore.getRefreshToken();
     if (!refreshToken) return false;
 
     try {
@@ -806,12 +833,12 @@ export const googleDriveService = {
       if (!res.ok || !data.access_token) {
         if (data.code === 'invalid_grant') {
           // Refresh token đã bị thu hồi hoặc hết hạn (chế độ Testing > 7 ngày)
-          localStorage.removeItem('google_refresh_token');
+          await secureTokenStore.clearRefreshToken();
         }
         return false;
       }
 
-      this.saveTokenSession(data.access_token, data.expires_in);
+      await this.saveTokenSession(data.access_token, data.expires_in);
       window.dispatchEvent(new CustomEvent('google-drive-login-success'));
       return true;
     } catch (err) {
@@ -837,17 +864,9 @@ export const googleDriveService = {
     }, refreshDelayMs);
   },
 
-  // Lấy Access Token từ localStorage (chỉ trả về nếu còn hạn tối thiểu 60 giây)
+  // Lấy Access Token từ bộ nhớ RAM (chỉ trả về nếu còn hạn tối thiểu 60 giây)
   getAccessToken() {
-    const token = localStorage.getItem('google_access_token');
-    const expiresAt = localStorage.getItem('google_token_expires_at');
-
-    if (token && expiresAt) {
-      if (Date.now() + 60000 < parseInt(expiresAt, 10)) {
-        return token;
-      }
-    }
-    return null;
+    return secureTokenStore.getAccessToken();
   },
 
   // Đảm bảo lấy được Access Token hợp lệ (tự động thử gia hạn ngầm trước khi trả về null)
@@ -937,9 +956,26 @@ export const googleDriveService = {
       clearTimeout(this.proactiveRefreshTimer);
       this.proactiveRefreshTimer = null;
     }
-    localStorage.removeItem('google_access_token');
-    localStorage.removeItem('google_token_expires_at');
-    localStorage.removeItem('google_refresh_token');
+
+    const currentToken = secureTokenStore.getAccessToken();
+    if (currentToken && window.google?.accounts?.oauth2?.revoke) {
+      try {
+        window.google.accounts.oauth2.revoke(currentToken, () => {});
+      } catch {
+        // Bỏ qua lỗi revoke khi offline
+      }
+    }
+    if (window.google?.accounts?.id?.disableAutoSelect) {
+      try {
+        window.google.accounts.id.disableAutoSelect();
+      } catch {
+        // Bỏ qua
+      }
+    }
+
+    secureTokenStore.clearAccessToken();
+    secureTokenStore.clearRefreshToken().catch(() => {});
+
     localStorage.removeItem('google_logged_in');
     localStorage.removeItem('google_drive_last_synced');
     localStorage.removeItem('google_drive_last_synced_cloud_timestamp');

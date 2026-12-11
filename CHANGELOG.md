@@ -2,6 +2,21 @@
 
 Tất cả các thay đổi quan trọng của dự án sẽ được ghi nhận tại đây.
 
+## 🚀 [1.6.0] - 2026-12-11
+
+### Added & Security (Bảo mật Token WebCrypto PWA, Tối ưu Model Gemini & Quét Hóa Đơn Vision AI)
+
+- **Bảo mật Token Google Drive theo chuẩn Offline PWA (`secureTokenStore.js`, `googleDrive.js`):**
+  - Chuyển `access_token` lưu hoàn toàn trong RAM (in-memory closure), xóa bỏ khỏi `localStorage`.
+  - Mã hóa `refresh_token` bằng WebCrypto `AES-GCM` 256-bit với `CryptoKey` không xuất được (`extractable: false`) trong IndexedDB riêng biệt `FuelTrackerAuthVault` (có tự động di trú từ phiên cũ không cần đăng nhập lại).
+  - Thay thế polling `setInterval` bằng lắng nghe sự kiện `load` của GIS script; nâng cấp `logout()` gọi `revoke` và `disableAutoSelect()`.
+- **Phân tầng Model Gemini, Auto-Fallback & Backup Key (`cloudflare-worker/oauth-worker.js`):**
+  - Dùng `gemini-4-hydrogen` cho các route tư vấn chuyên sâu (`/vehicle-advice`, `/maintenance-advice`) và `gemini-3.5-flash-lite` cho các route tốc độ cao (`/ocr-odo`, `/normalize-expense`, `/classify-expenses-batch`, `/scan-receipt`).
+  - Tự động fallback sang `gemini-3.1-flash-lite` khi gặp `429` / `503` / `404`; bổ sung secret dự phòng tùy chọn `GEMINI_API_KEY_BACKUP` cho lỗi `401` / `403` / `503` và xoay vòng key không gián đoạn.
+- **Quét Ảnh Hóa Đơn Sửa Xe / Bảo Dưỡng bằng Gemini Vision (`POST /scan-receipt`, `aiAssistant.js`, `ExpenseForm.jsx`):**
+  - Thêm nút **Đọc hóa đơn AI** ngay dưới ảnh biên lai (dùng ảnh nén tạm `1200px` trong RAM để đọc rõ mã phụ tùng, giữ nguyên bản `600px` nhẹ khi lưu IndexedDB).
+  - Bảo toàn tuyệt đối dữ liệu nhập tay (chỉ tự điền khi ô đang trống; nếu đã có ghi chú sẽ gợi ý **Nối vào cuối ghi chú** hoặc **Thay ghi chú** tùy chọn).
+
 ## 🚀 [1.5.1] - 2026-12-11
 
 ### Fixed & Improved (Đồng bộ Có Mốc Thời Gian & Đối soát Xung đột Chi phí / Tiện ích)

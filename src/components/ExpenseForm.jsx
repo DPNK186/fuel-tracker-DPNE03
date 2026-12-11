@@ -4,7 +4,7 @@ import { db } from '../db/db';
 import { Wrench, Calendar, Compass, Coins, PlusCircle, Trash2, Edit2, Camera, Image as ImageIcon, ScanLine, X, Sparkles, Loader2, Check } from 'lucide-react';
 import OdoScannerModal from './OdoScannerModal';
 import { getMaintenanceCatalogForVehicle, MAINTENANCE_CATALOG, REPAIR_CATALOG } from '../data/vehicleUtilities';
-import { normalizeExpenseWithAI, isAiAssistantAvailable } from '../services/aiAssistant';
+import { normalizeExpenseWithAI, scanReceiptWithAI, isAiAssistantAvailable } from '../services/aiAssistant';
 
 const CATEGORIES = [
   'Bảo dưỡng',
@@ -30,16 +30,20 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
   const [repairCategories, setRepairCategories] = useState([]);
   const [customTags, setCustomTags] = useState([]);
   const [image, setImage] = useState(null);
+  const [receiptAiImage, setReceiptAiImage] = useState(null); // Ảnh nét hơn giữ tạm trong RAM cho Vision AI
   const [editingId, setEditingId] = useState(null);
   const [zoomedImage, setZoomedImage] = useState(null);
   const [showOdoScanner, setShowOdoScanner] = useState(false);
 
-  // State chuẩn hóa dữ liệu bằng Gemini AI (KHÔNG tự ghi đè notes gốc của người dùng)
+  // State chuẩn hóa & đọc hóa đơn bằng Gemini AI (KHÔNG tự ghi đè dữ liệu nhập tay)
   const [aiNormalizing, setAiNormalizing] = useState(false);
+  const [receiptScanning, setReceiptScanning] = useState(false);
   const [aiStatus, setAiStatus] = useState(null); // { type: 'success' | 'error', text: string }
   const [aiSuggestedNotes, setAiSuggestedNotes] = useState('');
+  const [receiptSuggestedText, setReceiptSuggestedText] = useState('');
   const [aiSuggestedIntervals, setAiSuggestedIntervals] = useState([]);
   const lastNormalizedNotesRef = useRef('');
+  const dateManuallyEditedRef = useRef(false);
 
   const dateInputRef = useRef(null);
 
@@ -74,7 +78,10 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
     setCustomTags([]);
     setAiStatus(null);
     setAiSuggestedNotes('');
+    setReceiptSuggestedText('');
     setAiSuggestedIntervals([]);
+    setReceiptAiImage(null);
+    dateManuallyEditedRef.current = false;
     setExpandForm(true);
     if (onClearPrefill) onClearPrefill();
   }, [prefillData, setExpandForm, onClearPrefill]);
@@ -99,32 +106,43 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
     return `${day}/${month}/${year}`;
   };
 
-  // Nén ảnh bằng canvas trước khi lưu vào IndexedDB
+  // Nén ảnh bằng canvas: bản nhẹ 600px lưu IndexedDB + bản tạm 1200px trong RAM để AI đọc hóa đơn
   const handleImageChange = (e) => {
     const file = e.target.files[0];
     if (!file) return;
+
+    const compressToJpeg = (img, maxWidth, quality) => {
+      const canvas = document.createElement('canvas');
+      let width = img.width;
+      let height = img.height;
+      if (width > maxWidth) {
+        height = (maxWidth / width) * height;
+        width = maxWidth;
+      }
+      canvas.width = Math.max(1, Math.round(width));
+      canvas.height = Math.max(1, Math.round(height));
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      return canvas.toDataURL('image/jpeg', quality);
+    };
 
     const reader = new FileReader();
     reader.onload = (event) => {
       const img = new Image();
       img.onload = () => {
-        const canvas = document.createElement('canvas');
-        const MAX_WIDTH = 600;
-        let width = img.width;
-        let height = img.height;
-
-        if (width > MAX_WIDTH) {
-          height = (MAX_WIDTH / width) * height;
-          width = MAX_WIDTH;
-        }
-
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0, width, height);
-
-        const compressedBase64 = canvas.toDataURL('image/jpeg', 0.7);
+        const compressedBase64 = compressToJpeg(img, 600, 0.7);
         setImage(compressedBase64);
+
+        // Tạo bản sắc nét tạm trong RAM cho Vision AI nhưng giữ dưới ~500KB base64
+        let hiRes = compressToJpeg(img, 1200, 0.8);
+        if ((hiRes.split(',')[1] || '').length > 500000) {
+          hiRes = compressToJpeg(img, 1000, 0.65);
+        }
+        if ((hiRes.split(',')[1] || '').length > 500000) {
+          hiRes = compressedBase64;
+        }
+        setReceiptAiImage(hiRes);
+        setReceiptSuggestedText('');
       };
       img.src = event.target.result;
     };
@@ -165,6 +183,70 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
       });
     } catch {
       setAiStatus({ type: 'error', text: 'Không thể lưu chu kỳ tùy chỉnh lúc này.' });
+    }
+  };
+
+  const handleScanReceiptWithAI = async () => {
+    const targetImage = receiptAiImage || image;
+    if (!targetImage) return;
+
+    setReceiptScanning(true);
+    setAiStatus(null);
+    setReceiptSuggestedText('');
+    try {
+      const res = await scanReceiptWithAI({
+        imageDataUrl: targetImage,
+        vehicleName: selectedVehicle?.name || '',
+        vehicleType: selectedVehicle?.type || 'Motorcycle'
+      });
+
+      if (res.category && CATEGORIES.includes(res.category)) {
+        setCategory(res.category);
+      }
+      if (!amount && res.amount) {
+        setAmount(res.amount.toString());
+      }
+      if (!odometer && res.odometer) {
+        setOdometer(res.odometer.toString());
+      }
+      if (res.date && /^\d{4}-\d{2}-\d{2}$/.test(res.date) && !editingId && !dateManuallyEditedRef.current) {
+        setDate(res.date);
+      }
+      if (res.itemsText) {
+        if (!notes.trim()) {
+          setNotes(res.itemsText);
+          lastNormalizedNotesRef.current = res.itemsText;
+        } else if (notes.trim() !== res.itemsText.trim()) {
+          setReceiptSuggestedText(res.itemsText);
+        }
+      }
+      if (Array.isArray(res.maintenanceItems) && res.maintenanceItems.length > 0) {
+        setMaintenanceItems((prev) => Array.from(new Set([...prev, ...res.maintenanceItems])));
+      }
+      if (Array.isArray(res.repairCategories) && res.repairCategories.length > 0) {
+        setRepairCategories((prev) => Array.from(new Set([...prev, ...res.repairCategories])));
+      }
+      if (Array.isArray(res.customTags) && res.customTags.length > 0) {
+        setCustomTags((prev) => Array.from(new Set([...prev, ...res.customTags])).slice(0, 4));
+      }
+      if (Array.isArray(res.suggestedIntervals) && res.suggestedIntervals.length > 0) {
+        setAiSuggestedIntervals(res.suggestedIntervals);
+      }
+
+      const tagCount =
+        (res.maintenanceItems?.length || 0) +
+        (res.repairCategories?.length || 0) +
+        (res.customTags?.length || 0);
+      setAiStatus({
+        type: 'success',
+        text: tagCount > 0
+          ? `Đã đọc hóa đơn & gắn ${tagCount} thẻ (giữ nguyên các ô bạn đã nhập).`
+          : 'Đã trích xuất thông tin từ hóa đơn bằng Gemini Vision.'
+      });
+    } catch (err) {
+      setAiStatus({ type: 'error', text: err.message || 'Không thể đọc hóa đơn bằng AI lúc này.' });
+    } finally {
+      setReceiptScanning(false);
     }
   };
 
@@ -278,9 +360,12 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
       setCustomTags([]);
       setAiStatus(null);
       setAiSuggestedNotes('');
+      setReceiptSuggestedText('');
       setAiSuggestedIntervals([]);
       lastNormalizedNotesRef.current = '';
+      dateManuallyEditedRef.current = false;
       setImage(null);
+      setReceiptAiImage(null);
       setCategory(CATEGORIES[0]);
       setDate(new Date().toISOString().split('T')[0]);
       setExpandForm(false);
@@ -306,9 +391,12 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
     setCustomTags(Array.isArray(log.customTags) ? log.customTags : []);
     setAiStatus(null);
     setAiSuggestedNotes('');
+    setReceiptSuggestedText('');
     setAiSuggestedIntervals([]);
     lastNormalizedNotesRef.current = '';
+    dateManuallyEditedRef.current = false;
     setImage(log.image || null);
+    setReceiptAiImage(null);
     setExpandForm(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -390,7 +478,10 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
                     type="date"
                     ref={dateInputRef}
                     value={date}
-                    onChange={(e) => setDate(e.target.value)}
+                    onChange={(e) => {
+                      dateManuallyEditedRef.current = true;
+                      setDate(e.target.value);
+                    }}
                     className="absolute inset-0 opacity-0 w-full h-full pointer-events-none"
                     required
                   />
@@ -441,16 +532,42 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
             <div className="flex flex-col">
               <label className="text-xs text-slate-400 font-medium mb-1 pl-1">Ảnh hóa đơn/Biên lai</label>
               {image ? (
-                <div className="relative w-full h-32 rounded-xl overflow-hidden border border-slate-800 bg-slate-900 flex items-center justify-center">
-                  <img src={image} alt="Preview" className="w-full h-full object-cover" />
-                  <button
-                    type="button"
-                    onClick={() => setImage(null)}
-                    className="absolute top-2 right-2 p-1.5 bg-black/60 hover:bg-black/80 rounded-lg text-slate-300 hover:text-rose-500 transition"
-                    title="Xóa ảnh"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
+                <div className="space-y-2">
+                  <div className="relative w-full h-32 rounded-xl overflow-hidden border border-slate-800 bg-slate-900 flex items-center justify-center">
+                    <img src={image} alt="Preview" className="w-full h-full object-cover" />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setImage(null);
+                        setReceiptAiImage(null);
+                        setReceiptSuggestedText('');
+                      }}
+                      className="absolute top-2 right-2 p-1.5 bg-black/60 hover:bg-black/80 rounded-lg text-slate-300 hover:text-rose-500 transition"
+                      title="Xóa ảnh"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  {isAiAssistantAvailable() && (
+                    <button
+                      type="button"
+                      onClick={handleScanReceiptWithAI}
+                      disabled={receiptScanning || aiNormalizing}
+                      className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-sky-400/15 hover:bg-sky-400/25 border border-sky-400/35 text-sky-300 text-xs font-bold inline-flex items-center justify-center gap-2 transition active:scale-[0.98] disabled:opacity-50"
+                    >
+                      {receiptScanning ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <span>Đang đọc hóa đơn bằng Gemini Vision...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="w-4 h-4" />
+                          <span>Đọc hóa đơn AI</span>
+                        </>
+                      )}
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="grid grid-cols-2 gap-3">
@@ -565,6 +682,50 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
                       </div>
                     );
                   })}
+                </div>
+              )}
+
+              {/* Nội dung đọc từ hóa đơn (chỉ gợi ý nếu bạn đã nhập sẵn ghi chú) */}
+              {receiptSuggestedText && (
+                <div className="mt-2 bg-sky-950/30 border border-sky-400/35 rounded-xl p-2.5 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="text-[10px] font-bold text-sky-300 uppercase">Nội dung đọc từ hóa đơn</span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const combined = notes.trim()
+                            ? `${notes.trim()}\n${receiptSuggestedText}`
+                            : receiptSuggestedText;
+                          setNotes(combined);
+                          setReceiptSuggestedText('');
+                        }}
+                        className="text-[11px] font-bold text-sky-200 hover:text-sky-100 px-2 py-0.5 rounded bg-sky-400/20"
+                      >
+                        Nối vào cuối ghi chú
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNotes(receiptSuggestedText);
+                          lastNormalizedNotesRef.current = receiptSuggestedText;
+                          setReceiptSuggestedText('');
+                        }}
+                        className="text-[11px] font-bold text-brand-300 hover:text-brand-200 px-2 py-0.5 rounded bg-brand-400/15"
+                      >
+                        Thay ghi chú
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setReceiptSuggestedText('')}
+                        className="text-[11px] text-slate-400 hover:text-slate-200 px-1"
+                        title="Bỏ qua"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                  <p className="text-xs text-slate-200 leading-snug whitespace-pre-line">{receiptSuggestedText}</p>
                 </div>
               )}
 

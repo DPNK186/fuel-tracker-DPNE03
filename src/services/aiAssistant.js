@@ -136,6 +136,44 @@ export async function classifyExpensesBatchWithAI({ vehicleName, vehicleType, ex
   );
 }
 
+/**
+ * Quét ảnh hóa đơn bảo dưỡng / sửa chữa bằng Gemini Vision AI
+ */
+export async function scanReceiptWithAI({ imageDataUrl, vehicleName, vehicleType }) {
+  if (typeof imageDataUrl !== 'string' || !imageDataUrl.trim()) {
+    const err = new Error('Chưa có ảnh hóa đơn để đọc.');
+    err.code = 'invalid_input';
+    throw err;
+  }
+
+  let mimeType = 'image/jpeg';
+  let imageBase64 = imageDataUrl.trim();
+  const dataUrlMatch = imageBase64.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,([\s\S]+)$/);
+  if (dataUrlMatch) {
+    mimeType = dataUrlMatch[1];
+    imageBase64 = dataUrlMatch[2].trim();
+  }
+
+  if (!imageBase64) {
+    const err = new Error('Dữ liệu ảnh hóa đơn không hợp lệ.');
+    err.code = 'invalid_input';
+    throw err;
+  }
+
+  enforceClientCooldown();
+
+  return await postWorkerJson(
+    '/scan-receipt',
+    {
+      imageBase64,
+      mimeType,
+      vehicleName: (vehicleName || '').slice(0, 80),
+      vehicleType: vehicleType === 'Car' ? 'Car' : 'Motorcycle'
+    },
+    22000
+  );
+}
+
 function readCache(storageKey) {
   try {
     const raw = localStorage.getItem(storageKey);
