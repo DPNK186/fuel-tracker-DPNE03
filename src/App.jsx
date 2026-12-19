@@ -1,13 +1,9 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback, lazy, Suspense } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from './db/db';
 import Dashboard from './components/Dashboard';
-import RefuelingForm from './components/RefuelingForm';
-import ExpenseForm from './components/ExpenseForm';
-import UtilitiesView from './components/UtilitiesView';
-import SyncBackup from './components/SyncBackup';
 import { useRegisterSW } from 'virtual:pwa-register/react'; // Import hook đăng ký SW chủ động
-import { googleDriveService, importToDB, exportUtilitiesData, normalizePlate, trackDeletedVehicle } from './services/googleDrive';
+import { normalizePlate, trackDeletedVehicle } from './utils/vehicleSyncUtils';
 import { 
   LayoutDashboard, 
   Fuel, 
@@ -26,7 +22,21 @@ import {
   Smartphone,
   Share
 } from 'lucide-react';
-import { searchVehicles, QUICK_POPULAR_VEHICLES } from './data/popularVehicles';
+
+const RefuelingForm = lazy(() => import('./components/RefuelingForm'));
+const ExpenseForm = lazy(() => import('./components/ExpenseForm'));
+const UtilitiesView = lazy(() => import('./components/UtilitiesView'));
+const SyncBackup = lazy(() => import('./components/SyncBackup'));
+
+function TabSkeleton() {
+  return (
+    <div className="space-y-4 max-w-lg mx-auto pb-24 animate-pulse" role="status" aria-label="Đang tải nội dung">
+      <div className="surface-card rounded-3xl h-20" />
+      <div className="surface-card rounded-3xl h-44" />
+      <div className="surface-card rounded-3xl h-32" />
+    </div>
+  );
+}
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -80,9 +90,25 @@ export default function App() {
   const [newVehiclePlate, setNewVehiclePlate] = useState('');
   const [newVehicleTankCapacity, setNewVehicleTankCapacity] = useState('');
 
-  // State quản lý gợi ý phương tiện tự động
+  // State quản lý gợi ý phương tiện tự động (lazy-load danh sách xe mẫu khi mở modal)
   const [vehicleSuggestions, setVehicleSuggestions] = useState([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
+  const [quickPopularVehicles, setQuickPopularVehicles] = useState([]);
+  const popularVehiclesModuleRef = useRef(null);
+
+  const loadPopularVehiclesModule = useCallback(async () => {
+    if (popularVehiclesModuleRef.current) return popularVehiclesModuleRef.current;
+    const mod = await import('./data/popularVehicles');
+    popularVehiclesModuleRef.current = mod;
+    setQuickPopularVehicles(mod.QUICK_POPULAR_VEHICLES);
+    return mod;
+  }, []);
+
+  useEffect(() => {
+    if (showAddEditVehicleModal && !popularVehiclesModuleRef.current) {
+      loadPopularVehiclesModule().catch(() => {});
+    }
+  }, [showAddEditVehicleModal, loadPopularVehiclesModule]);
 
   // Chuỗi ID các xe để tối ưu hóa dependencies cho useEffect (chống render lặp vô hạn)
   const vehicleIdsString = useMemo(() => {
@@ -174,20 +200,32 @@ export default function App() {
     };
   }, []);
 
-  // Online-first Bootstrap: Đánh thức Cloudflare Worker ngay khi mở app / có mạng / quay lại tab
+  // Online-first Bootstrap: Trì hoãn warmup Cloudflare Worker sau first paint để không tranh băng thông LCP
   // và tự động Auto-Sync Backup nền tối thiểu mỗi 1 giờ (chống spam, nhường quyền cho Sync thủ công)
   useEffect(() => {
     let cancelled = false;
+    let idleId = null;
+    let fallbackTimer = null;
 
     const bootstrapOnlineServices = async (forceWarmup = false) => {
       if (cancelled || !navigator.onLine) return;
+      const { googleDriveService } = await import('./services/googleDrive');
+      if (cancelled) return;
       await googleDriveService.warmupWorker(forceWarmup);
       if (cancelled) return;
       await googleDriveService.runBackgroundAutoSync();
     };
 
-    // Chạy ngay khi khởi động app
-    bootstrapOnlineServices(true);
+    // Chạy sau frame sơn đầu tiên để /health & chunk googleDrive không nằm trên critical path
+    if (typeof window.requestIdleCallback === 'function') {
+      idleId = window.requestIdleCallback(() => {
+        bootstrapOnlineServices(true);
+      }, { timeout: 2000 });
+    } else {
+      fallbackTimer = setTimeout(() => {
+        bootstrapOnlineServices(true);
+      }, 1500);
+    }
 
     const handleOnline = () => {
       bootstrapOnlineServices(true);
@@ -203,14 +241,23 @@ export default function App() {
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     // Kiểm tra định kỳ mỗi 15 phút nếu người dùng để mở app liên tục (chỉ sync thực tế khi đã đủ >= 1 giờ)
-    const autoSyncCheckTimer = setInterval(() => {
+    const autoSyncCheckTimer = setInterval(async () => {
       if (document.visibilityState === 'visible' && navigator.onLine) {
-        googleDriveService.runBackgroundAutoSync();
+        const { googleDriveService } = await import('./services/googleDrive');
+        if (!cancelled) {
+          googleDriveService.runBackgroundAutoSync();
+        }
       }
     }, 15 * 60 * 1000);
 
     return () => {
       cancelled = true;
+      if (idleId !== null && typeof window.cancelIdleCallback === 'function') {
+        window.cancelIdleCallback(idleId);
+      }
+      if (fallbackTimer !== null) {
+        clearTimeout(fallbackTimer);
+      }
       window.removeEventListener('online', handleOnline);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       clearInterval(autoSyncCheckTimer);
@@ -319,9 +366,20 @@ export default function App() {
   const handleVehicleNameChange = (val) => {
     setNewVehicleName(val);
     if (val.trim().length > 0) {
-      const matches = searchVehicles(val);
-      setVehicleSuggestions(matches);
-      setShowSuggestions(matches.length > 0);
+      const mod = popularVehiclesModuleRef.current;
+      if (mod) {
+        const matches = mod.searchVehicles(val);
+        setVehicleSuggestions(matches);
+        setShowSuggestions(matches.length > 0);
+      } else {
+        loadPopularVehiclesModule()
+          .then((loaded) => {
+            const matches = loaded.searchVehicles(val);
+            setVehicleSuggestions(matches);
+            setShowSuggestions(matches.length > 0);
+          })
+          .catch(() => {});
+      }
     } else {
       setVehicleSuggestions([]);
       setShowSuggestions(false);
@@ -523,6 +581,8 @@ export default function App() {
           <img 
             src="/fuel-tracker-DPNE03/icon-128.png" 
             alt="Logo Xăng Xe" 
+            width="36"
+            height="36"
             className="w-9 h-9 rounded-xl object-cover border border-brand-400/25"
           />
           <div>
@@ -579,7 +639,7 @@ export default function App() {
             type="button"
             onClick={() => setShowVehicleModal(true)}
             aria-label="Quản lý phương tiện"
-            className="min-h-[44px] bg-surface-elevated hover:bg-slate-700 py-2 px-3 rounded-xl text-slate-100 border border-slate-700 transition flex items-center gap-1.5 text-xs font-bold active:scale-95"
+            className="min-h-[44px] min-w-[96px] justify-center bg-surface-elevated hover:bg-slate-700 py-2 px-3 rounded-xl text-slate-100 border border-slate-700 transition flex items-center gap-1.5 text-xs font-bold active:scale-95"
             title="Thay đổi / Quản lý phương tiện"
           >
             {activeVehicle?.type === 'Motorcycle' ? (
@@ -615,43 +675,53 @@ export default function App() {
           />
         )}
         {activeTab === 'refueling' && (
-          <RefuelingForm 
-            currentVehicleId={currentVehicleId}
-            expandForm={expandRefuel} 
-            setExpandForm={setExpandRefuel} 
-          />
+          <Suspense fallback={<TabSkeleton />}>
+            <RefuelingForm 
+              currentVehicleId={currentVehicleId}
+              expandForm={expandRefuel} 
+              setExpandForm={setExpandRefuel} 
+            />
+          </Suspense>
         )}
         {activeTab === 'expenses' && (
-          <ExpenseForm 
-            currentVehicleId={currentVehicleId}
-            expandForm={expandExpense} 
-            setExpandForm={setExpandExpense}
-            prefillData={expensePrefill}
-            onClearPrefill={() => setExpensePrefill(null)}
-          />
+          <Suspense fallback={<TabSkeleton />}>
+            <ExpenseForm 
+              currentVehicleId={currentVehicleId}
+              expandForm={expandExpense} 
+              setExpandForm={setExpandExpense}
+              prefillData={expensePrefill}
+              onClearPrefill={() => setExpensePrefill(null)}
+            />
+          </Suspense>
         )}
         {activeTab === 'utilities' && (
-          <UtilitiesView
-            currentVehicleId={currentVehicleId}
-            initialSubTab={utilitiesSubTab}
-            onLogMaintenance={(prefill) => {
-              setExpensePrefill(prefill);
-              setExpandExpense(true);
-              setActiveTab('expenses');
-            }}
-          />
+          <Suspense fallback={<TabSkeleton />}>
+            <UtilitiesView
+              currentVehicleId={currentVehicleId}
+              initialSubTab={utilitiesSubTab}
+              onLogMaintenance={(prefill) => {
+                setExpensePrefill(prefill);
+                setExpandExpense(true);
+                setActiveTab('expenses');
+              }}
+            />
+          </Suspense>
         )}
-        {activeTab === 'sync' && <SyncBackup />}
+        {activeTab === 'sync' && (
+          <Suspense fallback={<TabSkeleton />}>
+            <SyncBackup />
+          </Suspense>
+        )}
       </main>
 
       {/* Smart Floating PWA Install Banner */}
       {showPwaBanner && !offlineReady && !needRefresh && (
         <div className="fixed bottom-[78px] left-4 right-4 max-w-[calc(100%-2rem)] sm:max-w-[544px] md:max-w-[640px] mx-auto z-40 bg-surface-card border border-brand-400/25 p-4 rounded-2xl shadow-2xl shadow-black/80 flex items-center justify-between gap-3 animate-fade-in">
           <div className="flex-1 min-w-0">
-            <h4 className="text-xs font-bold text-slate-100 flex items-center gap-1.5">
+            <p className="text-xs font-bold text-slate-100 flex items-center gap-1.5">
               <Smartphone className="w-4 h-4 text-brand-400 flex-shrink-0" />
               <span>Cài đặt ứng dụng Xăng Xe PWA</span>
-            </h4>
+            </p>
             <p className="text-xs text-slate-400 mt-1 leading-relaxed">
               {isIOS ? (
                 <span className="inline-flex items-center flex-wrap gap-1">
@@ -689,7 +759,7 @@ export default function App() {
       {(offlineReady || needRefresh) && (
         <div className="fixed bottom-[78px] left-4 right-4 max-w-[calc(100%-2rem)] sm:max-w-[544px] md:max-w-[640px] mx-auto z-50 bg-surface-card border border-brand-400/35 p-4 rounded-2xl shadow-2xl shadow-black/80 flex flex-col gap-3 animate-fade-in">
           <div>
-            <h4 className="text-xs font-bold text-slate-100 flex items-center gap-1.5">
+            <p className="text-xs font-bold text-slate-100 flex items-center gap-1.5">
               {offlineReady ? (
                 <>
                   <Smartphone className="w-4 h-4 text-brand-400" />
@@ -701,7 +771,7 @@ export default function App() {
                   <span>Có phiên bản mới</span>
                 </>
               )}
-            </h4>
+            </p>
             <p className="text-xs text-slate-400 mt-1 leading-relaxed">
               {offlineReady 
                 ? 'Ứng dụng đã được lưu vào bộ nhớ đệm và sẵn sàng sử dụng offline không cần mạng.' 
@@ -838,10 +908,10 @@ export default function App() {
           <div className="glass-card rounded-3xl w-full max-w-sm p-6 space-y-5 animate-fade-in">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-lg font-bold flex items-center gap-2 text-slate-100">
+                <h2 className="text-lg font-bold flex items-center gap-2 text-slate-100">
                   <Car className="w-5 h-5 text-brand-400" />
                   Quản lý phương tiện
-                </h3>
+                </h2>
                 <p className="text-[11px] text-slate-400 mt-0.5">Chọn xe đang dùng hoặc thêm xe mới</p>
               </div>
               <button 
@@ -967,10 +1037,10 @@ export default function App() {
                     <ArrowLeft className="w-5 h-5" />
                   </button>
                 )}
-                <h3 className="text-base font-bold text-slate-100 flex items-center gap-1.5">
+                <h2 className="text-base font-bold text-slate-100 flex items-center gap-1.5">
                   <Car className="w-4.5 h-4.5 text-brand-400" />
                   <span>{editingVehicleId ? 'Sửa thông tin xe' : 'Thêm phương tiện mới'}</span>
-                </h3>
+                </h2>
               </div>
               <button 
                 type="button"
@@ -996,7 +1066,7 @@ export default function App() {
                   <span>Chọn nhanh mẫu xe phổ biến (1 chạm):</span>
                 </p>
                 <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto pb-1">
-                  {QUICK_POPULAR_VEHICLES.map((qv, idx) => (
+                  {quickPopularVehicles.map((qv, idx) => (
                     <button
                       key={idx}
                       type="button"
@@ -1028,9 +1098,20 @@ export default function App() {
                     onChange={(e) => handleVehicleNameChange(e.target.value)}
                     onFocus={() => {
                       if (newVehicleName.trim().length > 0) {
-                        const matches = searchVehicles(newVehicleName);
-                        setVehicleSuggestions(matches);
-                        setShowSuggestions(matches.length > 0);
+                        const mod = popularVehiclesModuleRef.current;
+                        if (mod) {
+                          const matches = mod.searchVehicles(newVehicleName);
+                          setVehicleSuggestions(matches);
+                          setShowSuggestions(matches.length > 0);
+                        } else {
+                          loadPopularVehiclesModule()
+                            .then((loaded) => {
+                              const matches = loaded.searchVehicles(newVehicleName);
+                              setVehicleSuggestions(matches);
+                              setShowSuggestions(matches.length > 0);
+                            })
+                            .catch(() => {});
+                        }
                       }
                     }}
                     onBlur={() => {
@@ -1191,7 +1272,7 @@ export default function App() {
           <div className="glass-card rounded-3xl w-full max-w-sm p-6 space-y-5 animate-fade-in border-amber-500/20">
             <div className="flex items-center gap-2 text-amber-400">
               <AlertCircle className="w-6 h-6 flex-shrink-0 animate-pulse" />
-              <h3 className="text-lg font-bold text-slate-100">Xung đột dữ liệu đám mây</h3>
+              <h2 className="text-lg font-bold text-slate-100">Xung đột dữ liệu đám mây</h2>
             </div>
             
             <p className="text-xs text-slate-300 leading-relaxed">
@@ -1204,6 +1285,7 @@ export default function App() {
                 type="button"
                 onClick={async () => {
                   try {
+                    const { importToDB } = await import('./services/googleDrive');
                     await importToDB(conflictData.cloudData);
                     const syncTime = new Date().toISOString();
                     localStorage.setItem('google_drive_last_synced', syncTime);
@@ -1232,6 +1314,7 @@ export default function App() {
                     const localVehicles = await db.vehicles.toArray();
                     const localRefuelings = await db.refuelings.toArray();
                     const localExpenses = await db.expenses.toArray();
+                    const { googleDriveService, exportUtilitiesData } = await import('./services/googleDrive');
                     const payload = {
                       version: 1,
                       timestamp: new Date().toISOString(),

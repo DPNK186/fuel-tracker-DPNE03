@@ -2,6 +2,25 @@
 
 Tất cả các thay đổi quan trọng của dự án sẽ được ghi nhận tại đây.
 
+## 🚀 [1.7.0] - 2026-12-19
+
+### Improved (Tối ưu Hiệu năng Lighthouse, Code-Splitting, CLS & Accessibility)
+
+- **Loại bỏ tài nguyên chặn hiển thị (Render-blocking) & tối ưu LCP (`index.html`, `src/main.jsx`, `src/index.css`):**
+  - Xóa `@import` Google Fonts khỏi CSS bundle; chuyển sang nạp non-blocking (`media="print"` → kích hoạt `media="all"` bằng JS CSP-safe trong `main.jsx` kèm fallback `<noscript>`).
+  - Inline trực tiếp CSS màn hình khởi động (`splash.css`) vào `index.html`, bổ sung `width/height` và `fetchpriority="high"` cho logo splash.
+- **Code-splitting & giảm mạnh JavaScript khởi động (`App.jsx`, `RefuelingForm.jsx`, `ExpenseForm.jsx`, `SyncBackup.jsx`, `src/utils/`):**
+  - Gỡ thẻ `<script src="https://accounts.google.com/gsi/client">` tải sẵn ở `index.html` (`-104.5 KiB` lúc mở trang), tự động preload GIS SDK chỉ khi người dùng mở tab **Đồng bộ**.
+  - Tách `src/utils/textUtils.js` (`removeVietnameseTones`) và `src/utils/vehicleSyncUtils.js` (`normalizePlate`, `trackDeletedVehicle`...) để cắt dây chuyền import nặng; giữ re-export tương thích ngược tại `popularVehicles.js` và `googleDrive.js`.
+  - Áp dụng `React.lazy()` + `Suspense` cho 4 tab phụ (`RefuelingForm`, `ExpenseForm`, `UtilitiesView`, `SyncBackup`) và `OdoScannerModal`; dynamic import `popularVehicles` khi mở modal Thêm/Sửa xe và `googleDrive` kèm trì hoãn warmup `/health` sau first paint (`requestIdleCallback`).
+  - Giảm bundle khởi động `index-*.js` từ `546.89 kB` (`~153 kB` gzip) xuống `367.93 kB` (`114.20 kB` gzip).
+- **Tối ưu Accessibility, CLS & GPU Animation (`Dashboard.jsx`, `App.jsx`):**
+  - Chuẩn hóa thứ tự thẻ tiêu đề (`h1` → `h2`, chuyển tiêu đề toast/banner sang `p`) nhằm khắc phục lỗi nhảy cấp heading trên Lighthouse.
+  - Gộp 3 `useLiveQuery` trong `Dashboard` thành 1 truy vấn nguyên tử (`Promise.all`) kèm skeleton chống nhảy bố cục (CLS), đặt kích thước tối thiểu cho nút chọn xe trên Header.
+  - Chuyển 2 thanh tiến trình chi tiêu sang `transform: scaleX(...)` (`origin-left transition-transform`) để ghép animation trên GPU.
+- **Tối ưu PWA Precache (`vite.config.js`):** Loại bỏ `Icon1.png` (`1.71 MB` không sử dụng) và `splash.css` khỏi `VitePWA.includeAssets`, đưa tổng dung lượng precache xuống `~619 KiB`.
+- **Cập nhật nhãn phiên bản trong app (`package.json`, `SyncBackup.jsx`):** Đồng bộ lên `v1.7.0`.
+
 ## 🚀 [1.6.2] - 2026-12-11
 
 ### Improved (Đồng bộ Fast-Forward 3-Way theo `last_synced_cloud_timestamp`)

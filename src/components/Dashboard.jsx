@@ -5,9 +5,18 @@ import { Fuel, Coins, Compass, TrendingUp, BarChart3, Car, Bike, Plus, Sparkles,
 import { evaluateMaintenanceSchedule } from '../data/vehicleUtilities';
 
 export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehicleManager, onOpenMaintenance, onLogMaintenance }) {
-  const refuelings = useLiveQuery(() => db.refuelings.orderBy('odometer').toArray());
-  const expenses = useLiveQuery(() => db.expenses.orderBy('date').toArray());
-  const vehicles = useLiveQuery(() => db.vehicles.toArray());
+  const dashboardData = useLiveQuery(async () => {
+    const [vehicles, refuelings, expenses] = await Promise.all([
+      db.vehicles.toArray(),
+      db.refuelings.orderBy('odometer').toArray(),
+      db.expenses.orderBy('date').toArray()
+    ]);
+    return { vehicles, refuelings, expenses };
+  }, []);
+
+  const vehicles = dashboardData?.vehicles;
+  const refuelings = dashboardData?.refuelings;
+  const expenses = dashboardData?.expenses;
 
   // Lọc dữ liệu đổ xăng và chi phí theo phương tiện hiện hành được chọn
   const activeRefuelings = useMemo(() => {
@@ -237,13 +246,34 @@ export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehic
     return { points, pathD, areaD, width, height, padding };
   }, [efficiencyPoints]);
 
-  const isNoVehicles = !vehicles || vehicles.length === 0;
+  const isLoadingData = dashboardData === undefined;
+  const isNoVehicles = !isLoadingData && (!vehicles || vehicles.length === 0);
 
   // Kiểm tra xem ứng dụng chỉ có đúng xe mẫu mặc định ban đầu
   const isOnlySampleVehicle = useMemo(() => {
     if (!vehicles || vehicles.length !== 1) return false;
     return vehicles[0].plateNumber === '29A-123.45';
   }, [vehicles]);
+
+  if (isLoadingData) {
+    return (
+      <div className="space-y-3.5 sm:space-y-4 max-w-lg mx-auto pb-24" role="status" aria-label="Đang tải tổng quan">
+        <div className="surface-card rounded-3xl p-3.5 sm:p-4 h-[74px] animate-pulse" />
+        <div className="grid grid-cols-2 gap-3 sm:gap-4">
+          <div className="h-[48px] rounded-2xl bg-surface-elevated border border-slate-800 animate-pulse" />
+          <div className="h-[48px] rounded-2xl bg-surface-elevated border border-slate-800 animate-pulse" />
+        </div>
+        <div className="surface-card rounded-3xl h-[116px] animate-pulse" />
+        <div className="grid grid-cols-2 gap-3 sm:gap-4">
+          <div className="surface-card rounded-3xl h-[112px] animate-pulse" />
+          <div className="surface-card rounded-3xl h-[112px] animate-pulse" />
+          <div className="surface-card rounded-3xl h-[112px] animate-pulse" />
+          <div className="surface-card rounded-3xl h-[112px] animate-pulse" />
+        </div>
+        <div className="surface-card rounded-3xl h-[210px] animate-pulse" />
+      </div>
+    );
+  }
 
   if (isNoVehicles) {
     return (
@@ -253,7 +283,7 @@ export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehic
             <Car className="w-8 h-8" />
           </div>
           <div className="space-y-2">
-            <h3 className="text-base font-bold text-slate-100">Chưa có phương tiện nào</h3>
+            <h2 className="text-base font-bold text-slate-100">Chưa có phương tiện nào</h2>
             <p className="text-xs text-slate-400 max-w-xs mx-auto leading-relaxed">
               Vui lòng thêm phương tiện cá nhân của bạn (Xe máy hoặc Ô tô) để bắt đầu ghi nhận và theo dõi hiệu suất nhiên liệu.
             </p>
@@ -281,10 +311,10 @@ export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehic
           className="w-full text-left surface-card rounded-2xl p-4 border-brand-400/30 bg-brand-400/10 hover:bg-brand-400/15 active:scale-[0.98] transition flex items-center justify-between gap-3 animate-fade-in"
         >
           <div className="flex-1">
-            <h4 className="text-xs font-bold text-brand-300 flex items-center gap-1.5">
+            <h2 className="text-xs font-bold text-brand-300 flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-brand-400" />
               Bắt đầu quản lý xe của bạn
-            </h4>
+            </h2>
             <p className="text-xs text-slate-300 mt-1 leading-relaxed">
               Đang hiển thị dữ liệu mẫu. Bấm để thêm xe cá nhân và theo dõi chính xác.
             </p>
@@ -306,7 +336,7 @@ export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehic
             )}
           </div>
           <div className="min-w-0">
-            <h3 className="font-bold text-slate-100 truncate">{activeVehicle?.name || 'Xe của tôi'}</h3>
+            <h2 className="font-bold text-slate-100 truncate">{activeVehicle?.name || 'Xe của tôi'}</h2>
             <p className="text-xs text-slate-400 num-tabular">{activeVehicle?.plateNumber || 'Chưa cập nhật biển số'}</p>
           </div>
         </div>
@@ -542,10 +572,10 @@ export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehic
 
       {/* SVG Chart Card */}
       <div className="surface-card rounded-3xl p-5">
-        <h3 className="text-sm font-bold text-slate-200 uppercase tracking-wide mb-4 flex items-center gap-2">
+        <h2 className="text-sm font-bold text-slate-200 uppercase tracking-wide mb-4 flex items-center gap-2">
           <BarChart3 className="w-4 h-4 text-brand-400" />
           Hiệu suất nhiên liệu (km/L)
-        </h3>
+        </h2>
 
         {chartData.length === 0 ? (
           <div className="h-32 flex items-center justify-center border border-dashed border-slate-700 rounded-2xl">
@@ -639,9 +669,9 @@ export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehic
 
       {/* Chi phí theo danh mục */}
       <div className="surface-card rounded-3xl p-5">
-        <h3 className="text-sm font-bold text-slate-200 uppercase tracking-wide mb-4">
+        <h2 className="text-sm font-bold text-slate-200 uppercase tracking-wide mb-4">
           Phân tích chi tiêu
-        </h3>
+        </h2>
         
         <div className="space-y-4">
           {/* Đổ xăng */}
@@ -658,8 +688,10 @@ export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehic
             </div>
             <div className="w-full bg-surface-input rounded-full h-2.5 overflow-hidden border border-slate-800">
               <div
-                className="bg-brand-400 h-full rounded-full transition-all duration-500"
-                style={{ width: `${stats.totalCost > 0 ? (stats.totalFuelCost / stats.totalCost) * 100 : 0}%` }}
+                className="bg-brand-400 w-full h-full rounded-full origin-left transition-transform duration-500"
+                style={{
+                  transform: `scaleX(${stats.totalCost > 0 ? Math.min(1, Math.max(0, stats.totalFuelCost / stats.totalCost)) : 0})`
+                }}
               ></div>
             </div>
           </div>
@@ -678,8 +710,10 @@ export default function Dashboard({ currentVehicleId, onQuickAction, onOpenVehic
             </div>
             <div className="w-full bg-surface-input rounded-full h-2.5 overflow-hidden border border-slate-800">
               <div
-                className="bg-rose-400 h-full rounded-full transition-all duration-500"
-                style={{ width: `${stats.totalCost > 0 ? (stats.totalExpenseCost / stats.totalCost) * 100 : 0}%` }}
+                className="bg-rose-400 w-full h-full rounded-full origin-left transition-transform duration-500"
+                style={{
+                  transform: `scaleX(${stats.totalCost > 0 ? Math.min(1, Math.max(0, stats.totalExpenseCost / stats.totalCost)) : 0})`
+                }}
               ></div>
             </div>
           </div>

@@ -1,4 +1,4 @@
-import { removeVietnameseTones } from './popularVehicles';
+import { removeVietnameseTones } from '../utils/textUtils';
 
 export const BAR_TO_PSI = 14.5038;
 

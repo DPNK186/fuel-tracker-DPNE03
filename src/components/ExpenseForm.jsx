@@ -1,10 +1,11 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import { Wrench, Calendar, Compass, Coins, PlusCircle, Trash2, Edit2, Camera, Image as ImageIcon, ScanLine, X, Sparkles, Loader2, Check } from 'lucide-react';
-import OdoScannerModal from './OdoScannerModal';
 import { getMaintenanceCatalogForVehicle, MAINTENANCE_CATALOG, REPAIR_CATALOG } from '../data/vehicleUtilities';
 import { normalizeExpenseWithAI, scanReceiptWithAI, isAiAssistantAvailable } from '../services/aiAssistant';
+
+const OdoScannerModal = lazy(() => import('./OdoScannerModal'));
 
 const CATEGORIES = [
   'Bảo dưỡng',
@@ -986,12 +987,16 @@ export default function ExpenseForm({ currentVehicleId, expandForm, setExpandFor
         </div>
       )}
       {/* Modal Quét ODO Offline */}
-      <OdoScannerModal
-        isOpen={showOdoScanner}
-        onClose={() => setShowOdoScanner(false)}
-        onConfirm={(val) => setOdometer(val)}
-        accentColor="rose"
-      />
+      {showOdoScanner && (
+        <Suspense fallback={null}>
+          <OdoScannerModal
+            isOpen={showOdoScanner}
+            onClose={() => setShowOdoScanner(false)}
+            onConfirm={(val) => setOdometer(val)}
+            accentColor="rose"
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -1,8 +1,9 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import { Fuel, Calendar, Compass, Coins, PlusCircle, Trash2, Edit2, TrendingUp, X, AlertTriangle, ScanLine, Lightbulb } from 'lucide-react';
-import OdoScannerModal from './OdoScannerModal';
+
+const OdoScannerModal = lazy(() => import('./OdoScannerModal'));
 
 // Chuẩn hóa số thập phân: đổi dấu phẩy thành dấu chấm và chỉ cho phép tối đa 1 dấu chấm
 const normalizeDecimal = (str) => {
@@ -683,12 +684,16 @@ export default function RefuelingForm({ currentVehicleId, expandForm, setExpandF
         </div>
       </div>
       {/* Modal Quét ODO Offline */}
-      <OdoScannerModal
-        isOpen={showOdoScanner}
-        onClose={() => setShowOdoScanner(false)}
-        onConfirm={(val) => setOdometer(val)}
-        accentColor="brand"
-      />
+      {showOdoScanner && (
+        <Suspense fallback={null}>
+          <OdoScannerModal
+            isOpen={showOdoScanner}
+            onClose={() => setShowOdoScanner(false)}
+            onConfirm={(val) => setOdometer(val)}
+            accentColor="brand"
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

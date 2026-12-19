@@ -24,7 +24,7 @@
   * Theo dõi mốc bảo dưỡng định kỳ theo ODO thực tế và lịch sử chi phí; hỗ trợ tùy chỉnh chu kỳ từng hạng mục hoặc dùng Gemini AI gợi ý trọn bộ theo dòng xe, đời xe và loại nhớt chỉ với 1 chạm.
 * **Chuẩn hóa Chi phí & Quét ODO bằng Gemini AI**:
   * Tự động chuẩn hóa ghi chú chi phí tự do thành danh mục, số tiền, ODO và gắn thẻ hạng mục bảo dưỡng đồng bộ với tab Tiện ích (đi qua Cloudflare Worker Proxy bảo vệ API key, chống Prompt Injection và giới hạn tần suất).
-* **Tối ưu hóa dung lượng Assets**: Tạo các phiên bản logo in-app (128x128px ~38KB) và favicon (32x32px ~3.4KB) dung lượng siêu nhỏ từ ảnh gốc 1.7MB để giảm thiểu băng thông mạng và tăng tốc độ hiển thị tức thì.
+* **Tối ưu hóa hiệu năng & dung lượng Assets (v1.7.0)**: Tạo các phiên bản logo in-app (128x128px) và favicon (32x32px) nhỏ gọn; áp dụng code-splitting (`React.lazy`) cho các tab phụ & modal quét ODO, nạp non-blocking Google Fonts + inline splash CSS, tải Google GIS SDK theo nhu cầu tại tab Đồng bộ và tối ưu PWA precache (`~619 KiB`, loại bỏ `Icon1.png` không dùng) giúp tăng tốc độ hiển thị và đạt điểm Lighthouse cao.
 * **Độ rộng Responsive**: Giao diện thiết kế theo chuẩn di động hiện đại nhưng co giãn mượt mà khi đổi kích thước trên cả tablet và máy tính lớn.
 
 ---

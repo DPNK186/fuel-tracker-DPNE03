@@ -1,3 +1,6 @@
+import { removeVietnameseTones } from '../utils/textUtils';
+export { removeVietnameseTones };
+
 // Cơ sở dữ liệu toàn diện các dòng xe máy và ô tô phổ thông tại Việt Nam kèm dung tích bình xăng chuẩn
 export const POPULAR_VEHICLES = [
   // ==========================================
@@ -938,18 +941,6 @@ export const QUICK_POPULAR_VEHICLES = [
   { label: 'Xpander (45L)', name: 'Mitsubishi Xpander / Xpander Cross', type: 'Car', tankCapacity: 45.0 },
   { label: 'Ranger (80L)', name: 'Ford Ranger / Raptor', type: 'Car', tankCapacity: 80.0 },
 ];
-
-// Hàm khử dấu tiếng Việt để tìm kiếm không phụ thuộc dấu
-export function removeVietnameseTones(str) {
-  if (!str) return '';
-  return str
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase()
-    .trim();
-}
 
 // Hàm tìm kiếm phương tiện theo từ khóa
 export function searchVehicles(keyword, limit = 8) {
