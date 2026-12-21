@@ -2,6 +2,18 @@
 
 Tất cả các thay đổi quan trọng của dự án sẽ được ghi nhận tại đây.
 
+## 🚀 [1.7.1] - 2026-12-21
+
+### Changed (Nâng cấp Dependencies Đợt 1 & Cấu hình Linter)
+
+- **Nâng cấp thư viện runtime & icon (`package.json`, `package-lock.json`):**
+  - `react` & `react-dom`: `19.2.7` → `19.3.1` (cùng `@types/react` `19.3.4`, `@types/react-dom` `19.3.0`).
+  - `lucide-react`: `1.24.0` → `1.94.0` (đã xác minh đủ 52/52 icon dùng trong `src/`).
+  - `dexie`: `4.4.4` → `4.4.7`.
+  - `oxlint`: `1.73.0` → `1.98.0`.
+- **Chuẩn hóa cấu hình linter (`.oxlintrc.json`):** Bổ sung `"ignorePatterns": [".agents/**", "dist/**"]` để `npm run lint` chỉ kiểm tra mã nguồn dự án (`0 errors`).
+- **Đồng bộ nhãn phiên bản (`package.json`, `SyncBackup.jsx`):** Cập nhật lên `v1.7.1`.
+
 ## 🚀 [1.7.0] - 2026-12-19
 
 ### Improved (Tối ưu Hiệu năng Lighthouse, Code-Splitting, CLS & Accessibility)
