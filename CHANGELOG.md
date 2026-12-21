@@ -2,6 +2,18 @@
 
 Tất cả các thay đổi quan trọng của dự án sẽ được ghi nhận tại đây.
 
+## 🚀 [1.7.2] - 2026-12-21
+
+### Changed (Nâng cấp Dependencies Đợt 2 — Cụm Build, Minifier & PWA)
+
+- **Nâng cấp cụm công cụ build & PWA (`package.json`, `package-lock.json`):**
+  - `vite`: `8.1.4` → `8.4.4` (Rolldown gộp `rolldown-runtime`, giảm tổng `dist/assets` `-4.69 KiB` raw / `-0.32 KiB` gzip và `index.html` từ `4.06 kB` → `3.21 kB`).
+  - `@vitejs/plugin-react`: `6.0.3` → `6.3.1`.
+  - `vite-plugin-pwa`: `1.3.0` → `2.0.0` (đã xác minh `dist/sw.js`, `dist/workbox-2fbc6a65.js`, `dist/manifest.webmanifest` với precache `30 entries / 647.91 KiB`).
+  - `terser`: `5.49.0` → `5.51.4`, `postcss`: `8.5.18` → `8.5.35`, `autoprefixer`: `10.5.2` → `10.7.1`.
+  - Giữ nguyên `tailwindcss` v3 (`3.4.19`).
+- **Đồng bộ nhãn phiên bản (`package.json`, `SyncBackup.jsx`):** Cập nhật lên `v1.7.2`.
+
 ## 🚀 [1.7.1] - 2026-12-21
 
 ### Changed (Nâng cấp Dependencies Đợt 1 & Cấu hình Linter)
